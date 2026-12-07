@@ -1,5 +1,14 @@
 # Tiến độ KwVPS
 
+## 0.50.22-dev — 07/12/2026
+
+- **Sửa lỗi Clone/Pull Git qua SSH với Deploy Key riêng của site:**
+  - Khắc phục lỗi `Host key verification failed` khi clone lần đầu bằng Deploy Key riêng của site: từ bản 0.50.19, `GIT_SSH_COMMAND` dùng `-o BatchMode=yes -o StrictHostKeyChecking=yes` nhưng user của site mới chưa có `.ssh/known_hosts`, khiến OpenSSH từ chối kết nối tới `github.com` trước khi kiểm tra Deploy Key.
+  - Tự động tạo và ghim khóa host công khai chính thức của `github.com` (Ed25519 và ECDSA) vào `$KW_SITE_ROOT/.ssh/known_hosts` (quyền `0600`, thuộc user site, từ chối symlink), kết hợp chỉ định rõ `-o UserKnownHostsFile` và `StrictHostKeyChecking=yes` cho cả site mới lẫn site đã tạo Deploy Key từ trước.
+  - Với các Git host SSH ngoài GitHub chưa có trong `known_hosts`, cho phép OpenSSH hỏi xác nhận fingerprint tương tác (`StrictHostKeyChecking=ask` kèm tắt xác thực mật khẩu) khi chạy Clone trên terminal.
+  - Chuyển thư mục làm việc sang `/` và đặt `HOME="$KW_SITE_ROOT"` trước mọi thao tác Git/SSH dưới user site để tránh lỗi quyền truy cập khi gọi `sudo kwvps` từ `/root`.
+  - Bảo vệ quyền `0700`/`0600` và chủ sở hữu user site cho `.ssh/` khi chạy chức năng Phân lại quyền hạn (`kw_site_permissions`).
+
 ## 0.50.13 — 24/10/2026
 
 - **Quản lý site & Phân quyền:**

@@ -116,16 +116,43 @@ setup() {
 
 @test "SSH Git operations explicitly use the site deploy key" {
   kw_laravel_deploy_key_prepare example.com >/dev/null
+  [ -f "$KW_SITE_ROOT/.ssh/known_hosts" ]
+  [ "$(stat -c %a "$KW_SITE_ROOT/.ssh/known_hosts")" = 600 ]
+  ssh-keygen -F github.com -f "$KW_SITE_ROOT/.ssh/known_hosts" >/dev/null
   runuser() {
     [[ $1 == -u && $2 == "$KW_SITE_OWNER" && $3 == -- ]] || return 2
     shift 3
+    printf 'PWD:%s\n' "$PWD"
     printf '%s\n' "$@"
   }
   run kw_laravel_site_git "$KW_SITE_OWNER" git@github.com:example/private.git \
     -C "$KW_SITE_ROOT/source" fetch origin main
   [ "$status" -eq 0 ]
-  [[ "$output" == *"GIT_SSH_COMMAND=ssh -i $KW_SITE_ROOT/.ssh/id_ed25519 -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes"* ]]
+  [[ "$output" == *'PWD:/'* ]]
+  [[ "$output" == *"HOME=$KW_SITE_ROOT"* ]]
+  [[ "$output" == *"GIT_SSH_COMMAND=ssh -i $KW_SITE_ROOT/.ssh/id_ed25519 -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$KW_SITE_ROOT/.ssh/known_hosts"* ]]
   [[ "$output" == *'fetch'* ]]
+}
+
+@test "SSH Git backfills GitHub known_hosts for pre-existing site keys and rejects symlink known_hosts" {
+  kw_laravel_deploy_key_prepare example.com >/dev/null
+  rm -f -- "$KW_SITE_ROOT/.ssh/known_hosts"
+  git() { printf 'GIT_RAN:%s\n' "$*"; }
+  run kw_laravel_site_git "$KW_SITE_OWNER" git@github.com:example/private.git \
+    clone --branch main --single-branch -- git@github.com:example/private.git "$KW_SITE_ROOT/source"
+  [ "$status" -eq 0 ]
+  [ -f "$KW_SITE_ROOT/.ssh/known_hosts" ]
+  ssh-keygen -F github.com -f "$KW_SITE_ROOT/.ssh/known_hosts" >/dev/null
+  [[ "$output" == *'GIT_RAN:clone'* ]]
+
+  rm -f -- "$KW_SITE_ROOT/.ssh/known_hosts"
+  printf 'external\n' > "$BATS_TEST_TMPDIR/external-hosts"
+  ln -s "$BATS_TEST_TMPDIR/external-hosts" "$KW_SITE_ROOT/.ssh/known_hosts"
+  run kw_laravel_site_git "$KW_SITE_OWNER" git@github.com:example/private.git \
+    -C "$KW_SITE_ROOT/source" fetch origin main
+  [ "$status" -eq 2 ]
+  [[ "$output" == *'known_hosts của site không an toàn'* ]]
+  [[ "$output" != *'GIT_RAN:'* ]]
 }
 
 @test "SSH Git refuses a missing deploy key before contacting GitHub" {

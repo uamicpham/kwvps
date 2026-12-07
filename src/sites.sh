@@ -939,6 +939,12 @@ PY
   find -P "$KW_SITE_ROOT" -xdev -exec chown -h -- "$KW_SITE_OWNER:www-data" '{}' + || {
     kw_log ERROR "Đổi owner chưa hoàn tất; manifest để đối chiếu: $manifest"; return 1;
   }
+  if [[ -d $KW_SITE_ROOT/.ssh && ! -L $KW_SITE_ROOT/.ssh ]]; then
+    chmod 0700 -- "$KW_SITE_ROOT/.ssh" || return 1
+    chown -- "$KW_SITE_OWNER:$KW_SITE_OWNER" "$KW_SITE_ROOT/.ssh" || return 1
+    find -P "$KW_SITE_ROOT/.ssh" -xdev -type f -exec chown -- "$KW_SITE_OWNER:$KW_SITE_OWNER" '{}' + \
+      -exec chmod 0600 '{}' + || return 1
+  fi
   if [[ -f $KW_SITE_ROOT/deploy/shared/.env && ! -L $KW_SITE_ROOT/deploy/shared/.env ]]; then
     chmod 0600 -- "$KW_SITE_ROOT/deploy/shared/.env" || return 1
     chown -- "$KW_SITE_OWNER:$KW_SITE_OWNER" "$KW_SITE_ROOT/deploy/shared/.env" || return 1

@@ -683,8 +683,54 @@ kw_laravel_git_source() {
      $(stat -c %U -- "$source/.git") == "$owner" ]] || {
     kw_log ERROR 'Source chưa phải Git checkout KwVPS quản lý.'; return 2;
   }
-  runuser -u "$owner" -- git -C "$source" rev-parse --is-inside-work-tree 2>/dev/null |
+  (cd -- / || exit 1; runuser -u "$owner" -- env HOME="$KW_SITE_ROOT" git -C "$source" rev-parse --is-inside-work-tree 2>/dev/null) |
     grep -Fxq true || return 2
+}
+
+kw_laravel_ssh_host() {
+  local url=$1 host=''
+  if [[ $url == git@*:* ]]; then
+    host=${url#git@}
+    host=${host%%:*}
+  elif [[ $url == ssh://git@*/* ]]; then
+    host=${url#ssh://git@}
+    host=${host%%/*}
+  else
+    return 1
+  fi
+  [[ -n $host ]] || return 1
+  printf '%s\n' "${host,,}"
+}
+
+# Official GitHub SSH host public keys published at:
+# https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints
+kw_laravel_known_hosts_prepare() {
+  local owner=$1 ssh_dir=$2 host=${3:-github.com} known_hosts mode
+  known_hosts=$ssh_dir/known_hosts
+  if [[ -e $known_hosts || -L $known_hosts ]]; then
+    [[ -f $known_hosts && ! -L $known_hosts &&
+       $(stat -c %U -- "$known_hosts") == "$owner" ]] || {
+      kw_log ERROR "File known_hosts của site không an toàn: $known_hosts"
+      return 2
+    }
+    mode=$(stat -c %a -- "$known_hosts") || return 2
+    if [[ ! $mode =~ ^[0-7]{3,4}$ ]] || (( (8#$mode & 0022) != 0 )); then
+      kw_log ERROR "File known_hosts có quyền ghi quá rộng: $known_hosts"
+      return 2
+    fi
+  elif [[ $host == github.com ]]; then
+    (cd -- / || exit 1; runuser -u "$owner" -- install -m 0600 /dev/null "$known_hosts") || return 1
+  else
+    return 0
+  fi
+  if [[ $host == github.com ]] &&
+     ! grep -Eq '^github\.com[, ]' "$known_hosts" &&
+     ! { kw_has ssh-keygen && ssh-keygen -F github.com -f "$known_hosts" >/dev/null 2>&1; }; then
+    printf '%s\n' \
+      'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' \
+      'github.com ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBEmKSENjQEezOmxkZMy7opKgwFB9nkt5YRrYMjNuG5N87uRgg6CLrbo5wAdT/y6v0mKV0U2w0WZ2YB/++Tpockg=' |
+      (cd -- / || exit 1; runuser -u "$owner" -- tee -a -- "$known_hosts" >/dev/null) || return 1
+  fi
 }
 
 kw_laravel_deploy_key_prepare() {
@@ -699,7 +745,7 @@ kw_laravel_deploy_key_prepare() {
   private=$ssh_dir/id_ed25519
   public_file=$private.pub
   if [[ ! -e $ssh_dir && ! -L $ssh_dir ]]; then
-    runuser -u "$KW_SITE_OWNER" -- mkdir -m 0700 -- "$ssh_dir" || return 1
+    (cd -- / || exit 1; runuser -u "$KW_SITE_OWNER" -- mkdir -m 0700 -- "$ssh_dir") || return 1
   fi
   [[ -d $ssh_dir && ! -L $ssh_dir &&
      $(stat -c %U -- "$ssh_dir") == "$KW_SITE_OWNER" ]] || {
@@ -715,8 +761,8 @@ kw_laravel_deploy_key_prepare() {
     [[ ! -e $public_file && ! -L $public_file ]] || {
       kw_log ERROR "Chỉ có public key nhưng thiếu private key: $public_file. Không ghi đè."; return 2;
     }
-    runuser -u "$KW_SITE_OWNER" -- ssh-keygen -q -t ed25519 -N '' \
-      -f "$private" -C "kwvps-$domain" || return 1
+    (cd -- / || exit 1; runuser -u "$KW_SITE_OWNER" -- ssh-keygen -q -t ed25519 -N '' \
+      -f "$private" -C "kwvps-$domain") || return 1
     printf 'Đã tạo SSH Deploy Key riêng cho %s.\n' "$domain"
   else
     printf 'Dùng lại SSH Deploy Key đã có của %s; không tạo khóa mới.\n' "$domain"
@@ -730,7 +776,7 @@ kw_laravel_deploy_key_prepare() {
     kw_log ERROR "Private key có quyền đọc quá rộng: $private"
     return 2
   fi
-  derived=$(runuser -u "$KW_SITE_OWNER" -- ssh-keygen -y -P '' -f "$private" 2>/dev/null) || {
+  derived=$(cd -- / && runuser -u "$KW_SITE_OWNER" -- ssh-keygen -y -P '' -f "$private" 2>/dev/null) || {
     kw_log ERROR 'Không đọc được SSH Deploy Key Ed25519 không mật khẩu của site; không thay key cũ.'
     return 2
   }
@@ -748,6 +794,7 @@ kw_laravel_deploy_key_prepare() {
       kw_log WARN 'File .pub không khớp private key; hiển thị key đúng suy ra từ private key, không ghi đè file cũ.'
     fi
   fi
+  kw_laravel_known_hosts_prepare "$KW_SITE_OWNER" "$ssh_dir" github.com || return $?
   printf '\nDeploy Key CÔNG KHAI của %s (có thể sao chép):\n%s %s\n\n' \
     "$domain" "$key_type" "$key_blob"
   printf 'Private key giữ tại %s (không sao chép hoặc gửi đi).\n' "$private"
@@ -756,10 +803,12 @@ kw_laravel_deploy_key_prepare() {
 # Git must use the key generated for this site, even if the administrator has
 # another SSH agent or identity configured on the VPS. Never print key content.
 kw_laravel_site_git() {
-  local owner=$1 url=$2 private uid mode key_mode
+  local owner=$1 url=$2 private known_hosts host uid mode key_mode ssh_cmd
   shift 2
   if [[ $url == git@* || $url == ssh://git@* ]]; then
     private=$KW_SITE_ROOT/.ssh/id_ed25519
+    known_hosts=$KW_SITE_ROOT/.ssh/known_hosts
+    host=$(kw_laravel_ssh_host "$url") || return 2
     uid=$(id -u "$owner") || return 2
     [[ $private =~ ^/[A-Za-z0-9._/-]+$ &&
        -d $KW_SITE_ROOT/.ssh && ! -L $KW_SITE_ROOT/.ssh &&
@@ -776,16 +825,34 @@ kw_laravel_site_git() {
           (8#$key_mode & 0400) == 0 )); then
       return 2
     fi
-    runuser -u "$owner" -- env \
-      GIT_SSH_COMMAND="ssh -i $private -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes" \
-      git "$@"
+    kw_laravel_known_hosts_prepare "$owner" "$KW_SITE_ROOT/.ssh" "$host" || return $?
+    if [[ -f $known_hosts ]] &&
+       { grep -Fq "$host " "$known_hosts" || grep -Fq "$host," "$known_hosts" ||
+         { kw_has ssh-keygen && ssh-keygen -F "$host" -f "$known_hosts" >/dev/null 2>&1; }; }; then
+      ssh_cmd="ssh -i $private -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$known_hosts"
+    elif [[ ${1:-} == clone && -t 0 && -t 1 ]]; then
+      ssh_cmd="ssh -i $private -o IdentitiesOnly=yes -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no -o StrictHostKeyChecking=ask -o UserKnownHostsFile=$known_hosts"
+    else
+      ssh_cmd="ssh -i $private -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$known_hosts"
+    fi
+    (
+      cd -- / || exit 1
+      runuser -u "$owner" -- env \
+        HOME="$KW_SITE_ROOT" \
+        GIT_SSH_COMMAND="$ssh_cmd" \
+        git "$@"
+    )
   else
-    runuser -u "$owner" -- git "$@"
+    (
+      cd -- / || exit 1
+      runuser -u "$owner" -- env HOME="$KW_SITE_ROOT" git "$@"
+    )
   fi
 }
 
 kw_laravel_clone_locked() (
   local domain=$1 url=$2 branch=$3 source
+  cd -- / || return 1
   kw_laravel_layout_ready "$domain" || return 2
   if ! kw_laravel_git_url_valid "$url" || ! kw_laravel_branch_valid "$branch"; then
     kw_log ERROR 'URL Git hoặc tên nhánh không hợp lệ. Dùng HTTPS công khai hoặc SSH git@host.'; return 2;
@@ -800,7 +867,7 @@ kw_laravel_clone_locked() (
   printf 'Đang clone nhánh %s cho %s bằng user %s...\n' "$branch" "$domain" "$KW_SITE_OWNER"
   if ! kw_laravel_site_git "$KW_SITE_OWNER" "$url" clone --branch "$branch" --single-branch -- "$url" "$source"; then
     if [[ $url == git@* || $url == ssh://git@* ]]; then
-      kw_log ERROR 'Clone SSH thất bại: kiểm tra Deploy Key trong repository, quyền truy cập và host key. Vào lại mục Clone để xem cùng public key.'
+      kw_log ERROR "Clone SSH thất bại: kiểm tra Deploy Key trong đúng repository ($url), tên nhánh ($branch) và quyền đọc. Vào lại mục Clone để xem cùng public key."
     fi
     return 1
   fi
@@ -810,19 +877,20 @@ kw_laravel_clone_locked() (
 
 kw_laravel_pull_locked() (
   local domain=$1 branch=${2:-} source current origin status
+  cd -- / || return 1
   kw_laravel_layout_ready "$domain" && kw_laravel_git_source || return 2
   source=$KW_SITE_ROOT/source
-  current=$(runuser -u "$KW_SITE_OWNER" -- git -C "$source" symbolic-ref --quiet --short HEAD) || return 2
+  current=$(runuser -u "$KW_SITE_OWNER" -- env HOME="$KW_SITE_ROOT" git -C "$source" symbolic-ref --quiet --short HEAD) || return 2
   [[ -n $branch ]] || branch=$current
   kw_laravel_branch_valid "$branch" || return 2
   [[ $current == "$branch" ]] || {
     kw_log ERROR "Checkout đang ở nhánh $current; không tự chuyển nhánh."; return 2;
   }
-  origin=$(runuser -u "$KW_SITE_OWNER" -- git -C "$source" remote get-url origin) || return 2
+  origin=$(runuser -u "$KW_SITE_OWNER" -- env HOME="$KW_SITE_ROOT" git -C "$source" remote get-url origin) || return 2
   kw_laravel_git_url_valid "$origin" || {
     kw_log ERROR 'Git origin có URL không được hỗ trợ hoặc có thể chứa credential.'; return 2;
   }
-  status=$(runuser -u "$KW_SITE_OWNER" -- git -C "$source" status --porcelain) || return 2
+  status=$(runuser -u "$KW_SITE_OWNER" -- env HOME="$KW_SITE_ROOT" git -C "$source" status --porcelain) || return 2
   [[ -z $status ]] || { kw_log ERROR 'source/ có thay đổi chưa commit; không pull đè.'; return 2; }
   if ! kw_laravel_site_git "$KW_SITE_OWNER" "$origin" -C "$source" fetch --no-tags origin "$branch"; then
     if [[ $origin == git@* || $origin == ssh://git@* ]]; then
@@ -830,9 +898,9 @@ kw_laravel_pull_locked() (
     fi
     return 1
   fi
-  runuser -u "$KW_SITE_OWNER" -- git -C "$source" merge --ff-only FETCH_HEAD || return 1
+  runuser -u "$KW_SITE_OWNER" -- env HOME="$KW_SITE_ROOT" git -C "$source" merge --ff-only FETCH_HEAD || return 1
   printf 'Đã cập nhật source/ tới commit %s. Website chưa đổi cho đến khi triển khai.\n' \
-    "$(runuser -u "$KW_SITE_OWNER" -- git -C "$source" rev-parse --short=12 HEAD)"
+    "$(runuser -u "$KW_SITE_OWNER" -- env HOME="$KW_SITE_ROOT" git -C "$source" rev-parse --short=12 HEAD)"
 )
 
 kw_laravel_env_safe() {
@@ -1265,10 +1333,10 @@ kw_laravel_interactive() {
         if [[ $url == git@github.com:* || $url == ssh://git@github.com/* ]]; then
           printf 'GitHub: vào repository → Settings → Deploy keys → Add deploy key, dán key công khai phía trên.\n'
           printf 'Chỉ cần quyền đọc; không bật Allow write access. KwVPS không tự gửi key lên GitHub.\n'
-          printf 'Nếu SSH hỏi xác nhận máy chủ GitHub lần đầu, đối chiếu fingerprint tại\n'
-          printf 'https://docs.github.com/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints\n'
+          printf 'Host key chính thức của github.com đã được ghim vào known_hosts riêng của site.\n'
         else
           printf 'Thêm key công khai vào mục Deploy keys của Git host tương ứng (chỉ đọc).\n'
+          printf 'Ở lần kết nối đầu tiên, đối chiếu kỹ fingerprint máy chủ khi SSH hỏi xác nhận.\n'
         fi
         while :; do
           printf 'Thêm key xong, nhấn Enter để tiếp tục; nhập 0 để quay lại: '
@@ -1286,7 +1354,7 @@ kw_laravel_interactive() {
       kw_laravel_with_lock clone "$domain" "$url" "$branch" ;;
     pull)
       kw_laravel_git_source || return 2
-      branch=$(runuser -u "$KW_SITE_OWNER" -- git -C "$KW_SITE_ROOT/source" symbolic-ref --quiet --short HEAD) || return 2
+      branch=$(cd -- / && runuser -u "$KW_SITE_OWNER" -- env HOME="$KW_SITE_ROOT" git -C "$KW_SITE_ROOT/source" symbolic-ref --quiet --short HEAD) || return 2
       kw_prompt_yes_no_token "Pull nhánh $branch của $domain?" "$domain" || return 0
       kw_laravel_with_lock pull "$domain" "$branch" ;;
     env)

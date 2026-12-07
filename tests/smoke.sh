@@ -81,6 +81,9 @@ assert grep -Fq 'Pull code|laravel-pull' <<< "$output"
 assert grep -Fq 'Deploy release Laravel|laravel-deploy' <<< "$output"
 assert kw_laravel_git_url_valid https://github.com/example/laravel-app.git
 assert kw_laravel_git_url_valid git@github.com:example/laravel-app.git
+assert test "$(kw_laravel_ssh_host git@GitHub.com:example/laravel-app.git)" = github.com
+assert test "$(kw_laravel_ssh_host ssh://git@gitlab.example.com/example/laravel-app.git)" = gitlab.example.com
+reject kw_laravel_ssh_host https://github.com/example/laravel-app.git
 reject kw_laravel_git_url_valid 'https://secret@github.com/example/laravel-app.git'
 reject kw_laravel_git_url_valid 'https://github.com/example/laravel-app.git?token=x'
 assert kw_laravel_branch_valid main
