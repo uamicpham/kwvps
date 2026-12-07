@@ -1,6 +1,6 @@
 # Tiến độ KwVPS
 
-## 0.50.22-dev — 07/12/2026
+## 0.50.22 — 07/12/2026
 
 - **Sửa lỗi Clone/Pull Git qua SSH với Deploy Key riêng của site:**
   - Khắc phục lỗi `Host key verification failed` khi clone lần đầu bằng Deploy Key riêng của site: từ bản 0.50.19, `GIT_SSH_COMMAND` dùng `-o BatchMode=yes -o StrictHostKeyChecking=yes` nhưng user của site mới chưa có `.ssh/known_hosts`, khiến OpenSSH từ chối kết nối tới `github.com` trước khi kiểm tra Deploy Key.

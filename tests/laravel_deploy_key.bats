@@ -137,13 +137,21 @@ setup() {
 @test "SSH Git backfills GitHub known_hosts for pre-existing site keys and rejects symlink known_hosts" {
   kw_laravel_deploy_key_prepare example.com >/dev/null
   rm -f -- "$KW_SITE_ROOT/.ssh/known_hosts"
-  git() { printf 'GIT_RAN:%s\n' "$*"; }
+  runuser() {
+    [[ ${1:-} == -u && ${2:-} == "$KW_SITE_OWNER" && ${3:-} == -- ]] || return 2
+    shift 3
+    if [[ ${1:-} == env ]]; then
+      printf 'GIT_RAN:%s\n' "$*"
+      return 0
+    fi
+    "$@"
+  }
   run kw_laravel_site_git "$KW_SITE_OWNER" git@github.com:example/private.git \
     clone --branch main --single-branch -- git@github.com:example/private.git "$KW_SITE_ROOT/source"
   [ "$status" -eq 0 ]
   [ -f "$KW_SITE_ROOT/.ssh/known_hosts" ]
   ssh-keygen -F github.com -f "$KW_SITE_ROOT/.ssh/known_hosts" >/dev/null
-  [[ "$output" == *'GIT_RAN:clone'* ]]
+  [[ "$output" == *'GIT_RAN:env '* ]]
 
   rm -f -- "$KW_SITE_ROOT/.ssh/known_hosts"
   printf 'external\n' > "$BATS_TEST_TMPDIR/external-hosts"
