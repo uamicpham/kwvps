@@ -261,7 +261,7 @@ kw_cf_realip_apply() (
   local -a KW_CF_SITE_CANDIDATES=() KW_CF_SITE_TARGETS=() KW_CF_SITE_OLD=() KW_CF_SITE_BACKUPS=()
   [[ $confirm == UPDATE-CLOUDFLARE-REALIP ]] || return 2
   ((EUID == 0)) || { kw_log ERROR 'Cần sudo/root để cập nhật Cloudflare Real IP.'; return 2; }
-  kw_os_supported '' || { kw_log ERROR 'Chỉ hỗ trợ Ubuntu 24.04.'; return 2; }
+  kw_os_supported '' || { kw_log ERROR 'Chỉ hỗ trợ Ubuntu 24.04/26.04.'; return 2; }
   [[ -f /etc/kwvps/install-id && ! -L /etc/kwvps/install-id && $(< /etc/kwvps/install-id) == kwvps-v1 ]] || {
     kw_log ERROR 'Không tìm thấy bản cài KwVPS hợp lệ (/etc/kwvps/install-id).'
     return 2

@@ -28,6 +28,8 @@ setup() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"['AllowRoot'] = false;"* ]]
   [[ "$output" == *"['AllowNoPassword'] = false;"* ]]
+  kw_os_default_php() { printf '8.5\n'; }
+  [ "$(kw_pma_pool_path 8.5)" = '/etc/php/8.5/fpm/pool.d/kwvps-phpmyadmin.conf' ]
 }
 
 @test "phpMyAdmin install and admin writes reject missing confirmation" {

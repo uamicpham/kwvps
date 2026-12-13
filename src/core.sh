@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Shared primitives. No writes, network access, eval, or automatic sudo.
-readonly KW_VERSION='0.50.22'
+readonly KW_VERSION='0.50.23'
 KW_PREVIEW=0
 
 kw_log() {
@@ -9,11 +9,11 @@ kw_log() {
 
 kw_help() {
   printf '%s\n' \
-    'KwVPS — quản lý site trên Ubuntu Server 24.04 LTS sạch' \
+    'KwVPS — quản lý site trên Ubuntu Server 24.04 / 26.04 LTS sạch' \
     'bash kwvps                     Menu tương tác (Linux)' \
     'bash kwvps --preview           Xem menu, không gọi công cụ quản trị' \
     'bash kwvps --status            Thông tin hệ thống' \
-    'bash kwvps --doctor            Kiểm tra môi trường Ubuntu 24.04' \
+    'bash kwvps --doctor            Kiểm tra môi trường Ubuntu 24.04 / 26.04' \
     'bash kwvps --services          Package/version đã cài' \
     'bash kwvps --pending-updates   Package dịch vụ chờ cập nhật (cache apt)' \
     'bash kwvps --ports             Socket đang listen và trạng thái UFW' \
@@ -137,7 +137,7 @@ kw_main() {
       return 2
     fi
     if ! kw_os_supported; then
-      kw_log ERROR 'Deploy Laravel chỉ hỗ trợ Ubuntu 24.04.'
+      kw_log ERROR 'Deploy Laravel chỉ hỗ trợ Ubuntu 24.04/26.04.'
       return 2
     fi
     if ((EUID != 0)); then

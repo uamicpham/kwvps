@@ -1,5 +1,14 @@
 # Tiến độ KwVPS
 
+## 0.50.23 — 13/12/2026
+
+- **Hỗ trợ đầy đủ Ubuntu Server 26.04 LTS (`resolute`) song song với Ubuntu 24.04 LTS (`noble`):**
+  - Mở rộng `kw_os_supported`, bổ sung `kw_os_version`, `kw_os_codename`, `kw_os_default_php` (`8.3` trên Ubuntu 24.04, `8.5` trên Ubuntu 26.04).
+  - Bộ cài `install.sh` và module phpMyAdmin (`src/utilities.sh`) tự động dùng PHP-FPM mặc định của từng phiên bản Ubuntu (`php8.5-fpm` trên 26.04, `php8.3-fpm` trên 24.04) đồng thời giữ nguyên tương thích ngược cho pool phpMyAdmin đã tạo sẵn.
+  - Bổ sung kiểm tra bản vá backport bảo mật PHP 8.5 chính thức của Ubuntu 26.04 (`8.5.4-0ubuntu1.5` trở lên theo USN-8948-1) bên cạnh ngưỡng upstream `8.5.12`.
+  - Hỗ trợ kho PHP Ondřej Surý cho Ubuntu 26.04 tại `https://packages.sury.org/php/` (`Suites: resolute`, xác minh cứng khóa GPG `15058500A0235D97F5D10063B188E2B695BD4743`, ghim `Pin-Priority: 100`), vẫn tiếp tục chặn kho/suite Debian (`deb.sury.org`, `bookworm`, `trixie`, ...).
+  - Chuyển kho APT `cloudflared` (`src/tunnel.sh`) từ `noble` sang suite đa phiên bản chính thức `any` của Cloudflare để cài đặt được trên cả Ubuntu 24.04 và 26.04.
+
 ## 0.50.22 — 07/12/2026
 
 - **Sửa lỗi Clone/Pull Git qua SSH với Deploy Key riêng của site:**

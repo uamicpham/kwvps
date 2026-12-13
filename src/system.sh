@@ -31,6 +31,35 @@ kw_os_field() {
   return 1
 }
 
+kw_os_version() {
+  local file=${1:-}
+  if [[ -n $file ]]; then
+    kw_os_field VERSION_ID "$file"
+  else
+    kw_os_field VERSION_ID
+  fi
+}
+
+kw_os_codename() {
+  local version
+  version=$(kw_os_version "${1:-}") || return 1
+  case "$version" in
+    24.04) printf 'noble\n' ;;
+    26.04) printf 'resolute\n' ;;
+    *) return 1 ;;
+  esac
+}
+
+kw_os_default_php() {
+  local version
+  version=$(kw_os_version "${1:-}") || return 1
+  case "$version" in
+    24.04) printf '8.3\n' ;;
+    26.04) printf '8.5\n' ;;
+    *) return 1 ;;
+  esac
+}
+
 kw_os_supported() {
   local file=${1:-} id version
   if [[ -n $file ]]; then
@@ -40,7 +69,7 @@ kw_os_supported() {
     id=$(kw_os_field ID) || return 1
     version=$(kw_os_field VERSION_ID) || return 1
   fi
-  [[ $id == ubuntu && $version == 24.04 ]]
+  [[ $id == ubuntu && ( $version == 24.04 || $version == 26.04 ) ]]
 }
 
 kw_os_show() {
@@ -102,9 +131,9 @@ kw_doctor() {
   id=$(kw_os_field ID) || id='unknown'
   version=$(kw_os_field VERSION_ID) || version='unknown'
   if kw_os_supported ''; then
-    printf '[OK] Đúng hệ điều hành mục tiêu Ubuntu 24.04.\n'
+    printf '[OK] Đúng hệ điều hành mục tiêu Ubuntu %s LTS.\n' "$version"
   else
-    printf '[WARN] Hệ điều hành %s %s chưa thuộc phạm vi Ubuntu 24.04 đã chọn.\n' "$id" "$version"
+    printf '[WARN] Hệ điều hành %s %s chưa thuộc phạm vi Ubuntu 24.04/26.04 LTS đã chọn.\n' "$id" "$version"
     failed=1
   fi
   for cmd in awk df timeout dpkg-query apt systemctl ss uname date; do

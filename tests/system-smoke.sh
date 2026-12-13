@@ -15,7 +15,12 @@ reject() {
 }
 
 check kw_os_supported <(printf 'ID=ubuntu\nVERSION_ID="24.04"\n')
+check kw_os_supported <(printf 'ID=ubuntu\nVERSION_ID="26.04"\n')
+reject kw_os_supported <(printf 'ID=ubuntu\nVERSION_ID="22.04"\n')
 reject kw_os_supported <(printf 'ID=debian\nVERSION_ID="12"\nID_LIKE=ubuntu\n')
+check test "$(kw_os_default_php <(printf 'ID=ubuntu\nVERSION_ID="24.04"\n'))" = 8.3
+check test "$(kw_os_default_php <(printf 'ID=ubuntu\nVERSION_ID="26.04"\n'))" = 8.5
+check test "$(kw_os_codename <(printf 'ID=ubuntu\nVERSION_ID="26.04"\n'))" = resolute
 
 result=$(kw_memory <(printf 'MemTotal: 8192 kB\nMemAvailable: 3072 kB\n'))
 check test "$result" = '5/8 MB | Swap: N/A'

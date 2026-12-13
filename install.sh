@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Installer for a CLEAN Ubuntu 24.04 VPS. A release bundle may carry its
-# public GitHub owner/repo; no token or secret is embedded in the bundle.
+# Installer for a CLEAN Ubuntu 24.04 or 26.04 LTS VPS. A release bundle may carry
+# its public GitHub owner/repo; no token or secret is embedded in the bundle.
 set -Eeuo pipefail
 if ((BASH_VERSINFO[0] < 5)); then
   printf 'Cần Bash 5 trở lên.\n' >&2
@@ -27,7 +27,7 @@ readonly -a KW_INSTALL_MODULES=(
 
 install_usage() {
   printf '%s\n' \
-    'KwVPS installer — chỉ cho VPS Ubuntu Server 24.04 LTS sạch.' \
+    'KwVPS installer — chỉ cho VPS Ubuntu Server 24.04 / 26.04 LTS sạch.' \
     'bash install.sh --check   Kiểm tra điều kiện (không thay đổi máy)' \
     'sudo bash install.sh --apply   Cài package nền tảng và lệnh kwvps' \
     'Nếu chưa có, tạo /var/backups/kwvps (root:root, quyền 0700).' \
@@ -88,10 +88,11 @@ install_backup_root() {
 }
 
 install_preflight() {
-  local failed=0
+  local failed=0 os_ver
   kw_os_show
-  if kw_os_supported ''; then printf '[OK] Ubuntu 24.04\n';
-  else printf '[STOP] Cần Ubuntu 24.04\n'; failed=1; fi
+  os_ver=$(kw_os_version 2>/dev/null || printf 'unknown')
+  if kw_os_supported ''; then printf '[OK] Ubuntu %s LTS\n' "$os_ver";
+  else printf '[STOP] Cần Ubuntu 24.04 hoặc 26.04 LTS\n'; failed=1; fi
   if [[ $(uname -m) == x86_64 ]]; then printf '[OK] x86_64\n';
   else printf '[STOP] Kiến trúc này chưa được hỗ trợ; cần x86_64.\n'; failed=1; fi
   if [[ -d /run/systemd/system ]]; then printf '[OK] systemd\n';
@@ -131,34 +132,36 @@ install_preflight() {
 }
 
 install_apply() {
-  local result=0 phrase file candidate release_repo service
+  local result=0 phrase file candidate release_repo service default_php os_ver
   ((EUID == 0)) || { printf 'Cần sudo/root để cài.\n' >&2; return 2; }
   install_preflight || result=$?
   if ((result == 10)); then return 0; fi
   ((result == 0)) || return 2
-  printf '\nSẽ cài Nginx, PHP 8.3 FPM/CLI cùng extensions, MariaDB, Fail2ban, UFW, cron, nano, curl, git, zip, unzip và KwVPS. Không bật UFW, cấu hình DNS hay SSL.\n'
+  os_ver=$(kw_os_version) || return 2
+  default_php=$(kw_os_default_php) || return 2
+  printf '\nSẽ cài Nginx, PHP %s FPM/CLI cùng extensions, MariaDB, Fail2ban, UFW, cron, nano, curl, git, zip, unzip và KwVPS. Không bật UFW, cấu hình DNS hay SSL.\n' "$default_php"
   printf 'Nhập INSTALL KWVPS để xác nhận: '
   [[ -r /dev/tty ]] || { printf 'Cần terminal tương tác.\n' >&2; return 2; }
   IFS= read -r phrase < /dev/tty || return 2
   [[ $phrase == 'INSTALL KWVPS' ]] || { printf 'Đã hủy cài đặt.\n'; return 130; }
   apt-get update || { printf 'ERROR: apt-get update thất bại; chưa cài package.\n' >&2; return 1; }
-  candidate=$(kw_apt_candidate php8.3-fpm) || {
-    printf 'ERROR: Không đọc được bản PHP 8.3 ứng viên từ APT; chưa cài package.\n' >&2
+  candidate=$(kw_apt_candidate "php${default_php}-fpm") || {
+    printf 'ERROR: Không đọc được bản PHP %s ứng viên từ APT; chưa cài package.\n' "$default_php" >&2
     return 1
   }
-  if ! kw_php_package_version_safe 8.3 "$candidate"; then
-    printf 'DỪNG: PHP 8.3 ứng viên (%s) chưa có bản vá RCE được xác minh. Cần gói Ubuntu 24.04 .13 trở lên hoặc upstream 8.3.36 trở lên.\n' "$candidate" >&2
+  if ! kw_php_package_version_safe "$default_php" "$candidate"; then
+    printf 'DỪNG: PHP %s ứng viên (%s) chưa có bản vá RCE được xác minh cho Ubuntu %s.\n' "$default_php" "$candidate" "$os_ver" >&2
     return 2
   fi
-  apt-get install -y nginx php8.3-fpm php8.3-cli php8.3-mysql php8.3-mbstring php8.3-xml php8.3-curl php8.3-zip php8.3-gd php8.3-intl php8.3-bcmath mariadb-server fail2ban ufw cron nano curl git zip unzip || {
+  apt-get install -y nginx "php${default_php}-fpm" "php${default_php}-cli" "php${default_php}-mysql" "php${default_php}-mbstring" "php${default_php}-xml" "php${default_php}-curl" "php${default_php}-zip" "php${default_php}-gd" "php${default_php}-intl" "php${default_php}-bcmath" mariadb-server fail2ban ufw cron nano curl git zip unzip || {
     printf 'ERROR: Cài package thất bại; cần kiểm tra APT trước khi chạy lại KwVPS.\n' >&2
     return 1
   }
-  kw_php_security_ready 8.3 || return 2
-  systemctl enable --now nginx php8.3-fpm mariadb fail2ban cron || return 1
-  php-fpm8.3 -t || return 1
+  kw_php_security_ready "$default_php" || return 2
+  systemctl enable --now nginx "php${default_php}-fpm" mariadb fail2ban cron || return 1
+  "php-fpm${default_php}" -t || return 1
   nginx -t || return 1
-  for service in nginx php8.3-fpm mariadb fail2ban cron; do
+  for service in nginx "php${default_php}-fpm" mariadb fail2ban cron; do
     systemctl is-active --quiet "$service" || {
       kw_log ERROR "$service chưa active sau cài đặt."
       return 1

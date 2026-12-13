@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# KwVPS-owned sites on a prepared Ubuntu 24.04 VPS.
+# KwVPS-owned sites on a prepared Ubuntu 24.04/26.04 LTS VPS.
 # The renderer is pure; site creation is isolated from read-only site queries.
 
 kw_site_php_valid() {
@@ -363,7 +363,7 @@ kw_site_php_log_interactive() {
 kw_site_preflight() {
   local domain=$1 php=$2 id=$3 dump path cmd nginx_conflict=0 ingress_mode
   kw_os_supported '' || {
-    kw_log ERROR 'Chỉ hỗ trợ tạo site trên Ubuntu 24.04.'; return 2;
+    kw_log ERROR 'Chỉ hỗ trợ tạo site trên Ubuntu 24.04/26.04.'; return 2;
   }
   ((EUID == 0)) || { kw_log ERROR 'Cần quyền root để tạo site.'; return 2; }
   [[ -f /etc/kwvps/install-id && ! -L /etc/kwvps/install-id ]] || {

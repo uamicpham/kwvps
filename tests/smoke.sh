@@ -62,6 +62,13 @@ assert test "$output" = '$(printf executed)'
 output=$(kw_os_field ID <(printf 'NAME="Ubuntu"\nID=ubuntu\nID_LIKE=debian\n'))
 assert test "$output" = ubuntu
 reject kw_os_field ID <(printf 'ID_LIKE=ubuntu\n')
+assert kw_os_supported <(printf 'ID=ubuntu\nVERSION_ID="24.04"\n')
+assert kw_os_supported <(printf 'ID=ubuntu\nVERSION_ID="26.04"\n')
+reject kw_os_supported <(printf 'ID=ubuntu\nVERSION_ID="22.04"\n')
+assert test "$(kw_os_default_php <(printf 'VERSION_ID="24.04"\n'))" = 8.3
+assert test "$(kw_os_default_php <(printf 'VERSION_ID="26.04"\n'))" = 8.5
+assert test "$(kw_os_codename <(printf 'VERSION_ID="26.04"\n'))" = resolute
+assert test "$(kw_pma_pool_path 8.5)" = '/etc/php/8.5/fpm/pool.d/kwvps-phpmyadmin.conf'
 output=$(bash kwvps --version)
 assert test "$output" = "KwVPS $KW_VERSION"
 if [[ $(uname -s) == Linux && $EUID -ne 0 ]]; then

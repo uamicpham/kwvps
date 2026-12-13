@@ -161,18 +161,21 @@ kw_update_ubuntu_simulate() {
 }
 
 kw_update_ubuntu_plan() {
+  local os_ver
   kw_os_supported '' || return 2
-  printf 'Cập nhật package của Ubuntu 24.04 hiện tại, KHÔNG nâng phiên bản hệ điều hành.\n'
+  os_ver=$(kw_os_version 2>/dev/null || printf 'LTS')
+  printf 'Cập nhật package của Ubuntu %s hiện tại, KHÔNG nâng phiên bản hệ điều hành.\n' "$os_ver"
   printf 'Dựa trên danh mục APT hiện có; menu tương tác làm mới danh mục trước khi lập kế hoạch.\n'
   kw_update_ubuntu_simulate || return 2
   printf 'Có thể restart dịch vụ hoặc cần reboot; apt không tự rollback. Hãy giữ snapshot/console cứu hộ.\n'
 }
 
 kw_update_ubuntu_apply() (
-  local confirm=${1:-} plan
+  local confirm=${1:-} plan os_ver
   [[ $confirm == UPDATE-UBUNTU-PACKAGES ]] || return 2
   ((EUID == 0)) || return 2
   kw_os_supported '' || return 2
+  os_ver=$(kw_os_version 2>/dev/null || printf 'LTS')
   [[ -f /etc/kwvps/install-id && ! -L /etc/kwvps/install-id && $(< /etc/kwvps/install-id) == kwvps-v1 ]] || return 2
   kw_has apt-get && kw_has flock || return 2
   exec 9>/run/lock/kwvps-update.lock || return 2
@@ -185,17 +188,18 @@ kw_update_ubuntu_apply() (
   DEBIAN_FRONTEND=noninteractive apt-get -y --no-remove \
     -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade || return 1
   kw_update_service_postflight || return 1
-  printf 'Đã cập nhật package Ubuntu 24.04. Kiểm tra website/dịch vụ và reboot thủ công nếu hệ thống yêu cầu.\n'
+  printf 'Đã cập nhật package Ubuntu %s. Kiểm tra website/dịch vụ và reboot thủ công nếu hệ thống yêu cầu.\n' "$os_ver"
 )
 
 kw_update_ubuntu_interactive() {
-  local plan
+  local plan os_ver
   kw_update_apt_refresh || return 2
   kw_update_php_candidates_safe || return 2
   kw_update_ubuntu_plan || return 2
+  os_ver=$(kw_os_version 2>/dev/null || printf 'LTS')
   plan=$(LC_ALL=C apt-get -s --no-remove upgrade 2>&1) || return 2
   [[ $plan == *$'\nInst '* || $plan == Inst\ * ]] || return 0
-  kw_prompt_yes_no_token 'Áp dụng cập nhật package Ubuntu 24.04?' UPDATE-UBUNTU-PACKAGES || return 0
+  kw_prompt_yes_no_token "Áp dụng cập nhật package Ubuntu $os_ver?" UPDATE-UBUNTU-PACKAGES || return 0
   kw_update_ubuntu_apply "$KW_PROMPT_VALUE"
 }
 

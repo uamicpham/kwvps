@@ -34,10 +34,14 @@ setup() {
   ! kw_php_package_version_safe 8.3 1:8.3.36~rc1-1
 }
 
-@test "Ubuntu 24.04 security backport is accepted without misreading upstream 8.3.6" {
+@test "Ubuntu 24.04 and 26.04 security backports are accepted without misreading upstream base" {
   kw_php_package_version_safe 8.3 8.3.6-0ubuntu0.24.04.13
   ! kw_php_package_version_safe 8.3 8.3.6-0ubuntu0.24.04.12
   ! kw_php_package_version_safe 8.3 8.3.6-0ubuntu0.22.04.99
+  kw_php_package_version_safe 8.5 8.5.4-0ubuntu1.5
+  kw_php_package_version_safe 8.5 8.5.4-0ubuntu1.8
+  ! kw_php_package_version_safe 8.5 8.5.4-0ubuntu1.4
+  ! kw_php_package_version_safe 8.5 8.5.4-0ubuntu1
 }
 
 @test "PHP 7.4 and package/version mismatch fail closed" {
@@ -63,21 +67,27 @@ setup() {
   [ "$KW_PHP_APT_CANDIDATE" = 8.4.27-1+ubuntu24.04 ]
 }
 
-@test "candidate provenance accepts Ubuntu official mirrors and Ondrej Launchpad" {
+@test "candidate provenance accepts Ubuntu official mirrors and Ondrej Ubuntu repos" {
   apt-cache() {
     printf 'php8.3-fpm | 8.3.6-0ubuntu0.24.04.13 | http://nova.clouds.archive.ubuntu.com/ubuntu noble-updates/universe amd64 Packages\n'
     printf 'php8.3-fpm | 8.3.6-0ubuntu0.24.04.13 | http://security.ubuntu.com/ubuntu noble-security/universe amd64 Packages\n'
     printf 'php8.4-fpm | 8.4.27-1+ubuntu24.04 | https://ppa.launchpadcontent.net/ondrej/php/ubuntu noble/main amd64 Packages\n'
+    printf 'php8.4-fpm | 8.4.28-4+debsuryorg26.04.1+1 | https://packages.sury.org/php resolute/main amd64 Packages\n'
   }
   kw_php_candidate_provenance 8.3 8.3.6-0ubuntu0.24.04.13
   [ "$KW_PHP_APT_ORIGIN_KIND" = ubuntu ]
   kw_php_candidate_provenance 8.4 8.4.27-1+ubuntu24.04
   [ "$KW_PHP_APT_ORIGIN_KIND" = ondrej ]
   [[ $KW_PHP_APT_ORIGIN_URL == *'ppa.launchpadcontent.net/ondrej/php/ubuntu'* ]]
+  kw_php_candidate_provenance 8.4 8.4.28-4+debsuryorg26.04.1+1
+  [ "$KW_PHP_APT_ORIGIN_KIND" = ondrej ]
+  [[ $KW_PHP_APT_ORIGIN_URL == *'packages.sury.org/php'* ]]
 }
 
 @test "candidate provenance rejects Debian, unknown mirrors and mixed Ubuntu/PPA ties" {
   apt-cache() { printf 'php8.4-fpm | 8.4.27-1 | https://deb.sury.org/php bookworm/main amd64 Packages\n'; }
+  ! kw_php_candidate_provenance 8.4 8.4.27-1
+  apt-cache() { printf 'php8.4-fpm | 8.4.27-1 | https://packages.sury.org/php bookworm/main amd64 Packages\n'; }
   ! kw_php_candidate_provenance 8.4 8.4.27-1
   apt-cache() { printf 'php8.4-fpm | 8.4.27-1 | https://example.invalid/ubuntu noble/main amd64 Packages\n'; }
   ! kw_php_candidate_provenance 8.4 8.4.27-1

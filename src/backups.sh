@@ -38,7 +38,7 @@ kw_backup_dir_safe() {
 kw_backup_source_preflight() {
   local domain=$1 cmd
   ((EUID == 0)) || { kw_log ERROR 'Cần sudo/root để sao lưu source.'; return 2; }
-  kw_os_supported '' || { kw_log ERROR 'Chỉ hỗ trợ Ubuntu 24.04.'; return 2; }
+  kw_os_supported '' || { kw_log ERROR 'Chỉ hỗ trợ Ubuntu 24.04/26.04.'; return 2; }
   [[ -f /etc/kwvps/install-id && ! -L /etc/kwvps/install-id ]] || return 2
   [[ $(< /etc/kwvps/install-id) == kwvps-v1 ]] || return 2
   kw_site_lookup "$domain" || return 2

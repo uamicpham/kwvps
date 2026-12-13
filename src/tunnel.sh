@@ -178,8 +178,8 @@ kw_tunnel_install_plan() {
     kw_log ERROR 'File nguồn/key Cloudflare của KwVPS đã có; cần kiểm tra thủ công trước khi cài.'
     return 2
   }
-  printf 'Sẽ thêm kho APT chính thức Cloudflare (Ubuntu 24.04 Noble), cập nhật chỉ kho này rồi cài package cloudflared.\n'
-  printf 'Nguồn: https://pkg.cloudflare.com/cloudflared noble main; key: https://pkg.cloudflare.com/cloudflare-main.gpg\n'
+  printf 'Sẽ thêm kho APT chính thức Cloudflare (suite any cho Ubuntu LTS), cập nhật chỉ kho này rồi cài package cloudflared.\n'
+  printf 'Nguồn: https://pkg.cloudflare.com/cloudflared any main; key: https://pkg.cloudflare.com/cloudflare-main.gpg\n'
   printf 'Không cài service, không yêu cầu token, không đổi DNS/firewall/cổng 80/443 ở bước này.\n'
 }
 
@@ -204,7 +204,7 @@ kw_tunnel_install() (
   [[ -s $key_tmp && $(stat -c %s -- "$key_tmp") -le 65536 ]] || return 2
   gpg --batch --quiet --show-keys "$key_tmp" >/dev/null 2>&1 || return 2
   chmod 0644 -- "$key_tmp" || return 1
-  printf 'deb [signed-by=%s] https://pkg.cloudflare.com/cloudflared noble main\n' "$KW_TUNNEL_KEY" > "$repo_tmp" || return 1
+  printf 'deb [signed-by=%s] https://pkg.cloudflare.com/cloudflared any main\n' "$KW_TUNNEL_KEY" > "$repo_tmp" || return 1
   chmod 0644 -- "$repo_tmp" || return 1
   mv -T -- "$key_tmp" "$KW_TUNNEL_KEY" || return 1
   key_tmp=''

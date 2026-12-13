@@ -10,6 +10,18 @@ setup() {
   printf 'ID=ubuntu\nVERSION_ID="24.04"\n' > "$BATS_TEST_TMPDIR/os-release"
   run kw_os_supported "$BATS_TEST_TMPDIR/os-release"
   [ "$status" -eq 0 ]
+  [ "$(kw_os_default_php "$BATS_TEST_TMPDIR/os-release")" = 8.3 ]
+  [ "$(kw_os_codename "$BATS_TEST_TMPDIR/os-release")" = noble ]
+
+  printf 'ID=ubuntu\nVERSION_ID="26.04"\n' > "$BATS_TEST_TMPDIR/os-release"
+  run kw_os_supported "$BATS_TEST_TMPDIR/os-release"
+  [ "$status" -eq 0 ]
+  [ "$(kw_os_default_php "$BATS_TEST_TMPDIR/os-release")" = 8.5 ]
+  [ "$(kw_os_codename "$BATS_TEST_TMPDIR/os-release")" = resolute ]
+
+  printf 'ID=ubuntu\nVERSION_ID="22.04"\n' > "$BATS_TEST_TMPDIR/os-release"
+  run kw_os_supported "$BATS_TEST_TMPDIR/os-release"
+  [ "$status" -ne 0 ]
 
   printf 'ID=debian\nVERSION_ID="12"\nID_LIKE=ubuntu\n' > "$BATS_TEST_TMPDIR/os-release"
   run kw_os_supported "$BATS_TEST_TMPDIR/os-release"

@@ -6,7 +6,8 @@ kw_php_version_supported() {
 }
 
 # CVE-2026-109618/109619: upstream fixed in 8.3.36, 8.4.27, 8.5.12.
-# Ubuntu Noble backports both fixes to the PHP 8.3.6 package revision .13.
+# Ubuntu 26.04 Resolute backports both fixes to PHP 8.5.4 package revision 0ubuntu1.5.
+# Ubuntu 24.04 Noble backports both fixes to PHP 8.3.6 package revision .13.
 kw_php_package_version_safe() {
   local version=${1:-} package=${2:-} raw upstream
   kw_php_version_supported "$version" || return 2
@@ -17,13 +18,16 @@ kw_php_package_version_safe() {
   [[ $upstream == "$version".* ]] || return 2
   case "$version" in
     # Compare the full version without epoch: 8.5.12~rc1 is older than 8.5.12.
-    8.5) dpkg --compare-versions "$raw" ge 8.5.12 ;;
+    8.5)
+      if dpkg --compare-versions "$raw" ge 8.5.12; then return 0; fi
+      [[ $package =~ ^8\.5\.4-0ubuntu1\.[0-9]+$ ]] || return 1
+      dpkg --compare-versions "$package" ge 8.5.4-0ubuntu1.5 ;;
     8.4) dpkg --compare-versions "$raw" ge 8.4.27 ;;
     8.3)
       if dpkg --compare-versions "$raw" ge 8.3.36; then return 0; fi
       [[ $package =~ ^8\.3\.6-0ubuntu0\.24\.04\.[0-9]+$ ]] || return 1
       dpkg --compare-versions "$package" ge 8.3.6-0ubuntu0.24.04.13 ;;
-    7.4) return 1 ;; # EOL; no verified fixed Ubuntu 24.04 package yet.
+    7.4) return 1 ;; # EOL; no verified fixed Ubuntu package.
   esac
 }
 
@@ -66,8 +70,8 @@ kw_php_security_status() {
     else status='CHƯA XÁC MINH — không dùng cho site mới'; fi
     printf 'PHP %s: %s [%s]\n' "$version" "$package" "$status"
   done
-  printf 'Ngưỡng upstream: 8.5.12 / 8.4.27 / 8.3.36. Ubuntu 24.04 PHP 8.3 backport: 8.3.6-0ubuntu0.24.04.13.\n'
-  printf 'PHP 7.4 EOL; kho Debian deb.sury.org không dùng trực tiếp cho Ubuntu.\n'
+  printf 'Ngưỡng upstream: 8.5.12 / 8.4.27 / 8.3.36. Backport Ubuntu 26.04 PHP 8.5: 8.5.4-0ubuntu1.5; Ubuntu 24.04 PHP 8.3: 8.3.6-0ubuntu0.24.04.13.\n'
+  printf 'PHP 7.4 EOL; kho Debian deb.sury.org không dùng cho Ubuntu.\n'
 }
 
 kw_php_version_installed() {
@@ -142,11 +146,13 @@ kw_php_candidate_provenance() {
       gsub(/^[[:space:]]+|[[:space:]]+$/, "", origin);
       if (version != wanted) next;
       count++;
-      split(origin, fields, /[[:space:]]+/); url=fields[1];
+      split(origin, fields, /[[:space:]]+/); url=fields[1]; suite=fields[2];
       if (url ~ /^https?:\/\/([[:alnum:]-]+\.)*archive\.ubuntu\.com\/ubuntu\/?$/ ||
           url ~ /^https?:\/\/security\.ubuntu\.com\/ubuntu\/?$/ ||
           url ~ /^https?:\/\/ports\.ubuntu\.com\/ubuntu-ports\/?$/) kind="ubuntu";
-      else if (url ~ /^https?:\/\/ppa\.launchpad(content)?\.net\/ondrej\/php\/ubuntu\/?$/) kind="ondrej";
+      else if (url ~ /^https?:\/\/ppa\.launchpad(content)?\.net\/ondrej\/php\/ubuntu\/?$/ ||
+               (url ~ /^https?:\/\/packages\.sury\.org\/php\/?$/ &&
+                suite ~ /^(noble|resolute)(-[a-z]+)?\/main$/)) kind="ondrej";
       else { bad=1; next }
       seen[kind]=1;
       if (first == "") first=url
@@ -166,7 +172,7 @@ kw_php_ondrej_repo_present() {
   local source
   for source in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
     [[ -f $source ]] || continue
-    if LC_ALL=C grep -Eq 'ppa\.launchpad(content)?\.net/ondrej/php/ubuntu/' "$source"; then return 0; fi
+    if LC_ALL=C grep -Eq '(ppa\.launchpad(content)?\.net/ondrej/php/ubuntu/?|packages\.sury\.org/php/?)' "$source"; then return 0; fi
   done
   return 1
 }
@@ -176,13 +182,28 @@ kw_php_debian_sury_repo_present() {
   for source in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
     [[ -f $source ]] || continue
     if LC_ALL=C grep -Eq 'https?://deb\.sury\.org/php' "$source"; then return 0; fi
+    if LC_ALL=C grep -Eq 'https?://packages\.sury\.org/php' "$source" &&
+       LC_ALL=C grep -Eq '\b(buster|bullseye|bookworm|trixie|forky|sid)\b' "$source"; then
+      return 0
+    fi
   done
   return 1
 }
 
+kw_php_ondrej_os_version() {
+  if declare -F kw_os_version >/dev/null 2>&1; then
+    kw_os_version 2>/dev/null && return 0
+  fi
+  printf '24.04\n'
+}
+
 kw_php_ondrej_pin_contents() {
-  # Keep Ubuntu packages preferred: PPA packages remain installable when Ubuntu lacks them.
-  printf 'Package: *\nPin: release o=LP-PPA-ondrej-php\nPin-Priority: 100\n'
+  # Keep Ubuntu packages preferred: Ondrej packages remain installable when Ubuntu lacks them.
+  if [[ $(kw_php_ondrej_os_version) == 26.04 ]]; then
+    printf 'Package: *\nPin: release o=deb.sury.org\nPin-Priority: 100\n\nPackage: *\nPin: release o=LP-PPA-ondrej-php\nPin-Priority: 100\n'
+  else
+    printf 'Package: *\nPin: release o=LP-PPA-ondrej-php\nPin-Priority: 100\n'
+  fi
 }
 
 kw_php_ondrej_pin_matches() {
@@ -211,17 +232,66 @@ kw_php_ondrej_pin_install() {
   fi
 }
 
+kw_php_sury_ubuntu_repo_add() {
+  local codename=$1 source=/etc/apt/sources.list.d/kwvps-ondrej-php.sources
+  local key=/etc/apt/keyrings/kwvps-ondrej-php.gpg tmpdir output fpr
+  [[ $codename == resolute ]] || return 2
+  kw_has curl && kw_has gpg || {
+    kw_log ERROR 'Cần curl và gpg để xác minh khóa kho PHP Ondřej (packages.sury.org).'
+    return 2
+  }
+  [[ -d /etc/apt/sources.list.d && ! -L /etc/apt/sources.list.d ]] || return 2
+  if [[ ! -e /etc/apt/keyrings && ! -L /etc/apt/keyrings ]]; then
+    install -d -m 0755 -o root -g root /etc/apt/keyrings || return 1
+  fi
+  [[ -d /etc/apt/keyrings && ! -L /etc/apt/keyrings ]] || return 2
+  [[ ! -e $source && ! -L $source && ! -e $key && ! -L $key ]] || {
+    kw_log ERROR "File nguồn/khóa PHP Ondřej đã tồn tại ($source hoặc $key); không ghi đè."
+    return 2
+  }
+  tmpdir=$(mktemp -d /tmp/kwvps-sury-php.XXXXXXXX) || return 1
+  if ! curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 \
+      --connect-timeout 10 --max-time 30 --max-filesize 1048576 \
+      -o "$tmpdir/apt.gpg" 'https://packages.sury.org/php/apt.gpg'; then
+    rm -rf -- "$tmpdir"
+    return 1
+  fi
+  output=$(gpg --batch --quiet --show-keys --with-colons -- "$tmpdir/apt.gpg" 2>/dev/null) || {
+    rm -rf -- "$tmpdir"; return 2;
+  }
+  fpr=$(awk -F: '$1 == "fpr" && !found { print $10; found=1 }' <<< "$output")
+  if [[ $fpr != 15058500A0235D97F5D10063B188E2B695BD4743 ]]; then
+    kw_log ERROR 'Fingerprint khóa packages.sury.org không khớp; không thêm nguồn.'
+    rm -rf -- "$tmpdir"
+    return 2
+  fi
+  printf 'Types: deb\nURIs: https://packages.sury.org/php/\nSuites: %s\nComponents: main\nSigned-By: %s\n' \
+    "$codename" "$key" > "$tmpdir/ondrej.sources" || { rm -rf -- "$tmpdir"; return 1; }
+  if ! install -m 0644 -o root -g root -- "$tmpdir/apt.gpg" "$key" ||
+     ! install -m 0644 -o root -g root -- "$tmpdir/ondrej.sources" "$source"; then
+    rm -f -- "$source" "$key"
+    rm -rf -- "$tmpdir"
+    return 1
+  fi
+  rm -rf -- "$tmpdir"
+}
+
 kw_php_ondrej_enable() {
+  local os_ver
   ((EUID == 0)) || return 2
+  os_ver=$(kw_php_ondrej_os_version)
   kw_php_ondrej_pin_install || return 2
   if kw_php_ondrej_repo_present; then
-    printf 'PPA ppa:ondrej/php đã có trong nguồn APT; sẽ cập nhật danh mục gói.\n'
+    printf 'Nguồn PHP Ondřej đã có trong APT; sẽ cập nhật danh mục gói.\n'
+  elif [[ $os_ver == 26.04 ]]; then
+    printf 'Thêm kho PHP Ondřej cho Ubuntu 26.04 (packages.sury.org/php, suite resolute) với khóa GPG đã ghim.\n'
+    kw_php_sury_ubuntu_repo_add resolute || return $?
   else
     if ! kw_has add-apt-repository || ! /usr/bin/python3 -c 'import launchpadlib' >/dev/null 2>&1; then
       printf 'Cài software-properties-common và python3-launchpadlib từ kho Ubuntu để thêm PPA.\n'
       DEBIAN_FRONTEND=noninteractive apt-get install -y --no-remove --no-install-recommends software-properties-common python3-launchpadlib || return 1
     fi
-    # Ubuntu/Launchpad adds its signed source; never use the Debian deb.sury.org repository.
+    # Ubuntu 24.04/Launchpad adds its signed source; never use Debian suites.
     add-apt-repository --no-update -y ppa:ondrej/php || return 1
   fi
   apt-get update || return 1
@@ -261,11 +331,11 @@ kw_php_prepare_candidate() {
     }
     printf 'APT hiện chưa có PHP %s-FPM.\n' "$version"
   fi
-  [[ $version == 8.4 || $version == 8.5 || $version == 7.4 ]] || {
+  kw_php_version_supported "$version" || {
     kw_log ERROR "Không có candidate PHP $version đạt bản vá trong APT; không cài."; return 2;
   }
-  printf 'Có thể dùng PPA Ubuntu ppa:ondrej/php (Ondřej Surý), KHÔNG dùng kho Debian deb.sury.org.\n'
-  printf 'PPA có thể cung cấp gói PHP cho các phiên bản khác; KwVPS ghim ưu tiên PPA thấp hơn kho Ubuntu.\n'
+  printf 'Có thể dùng kho PHP Ondřej Surý cho Ubuntu (ppa:ondrej/php trên 24.04 hoặc packages.sury.org suite resolute trên 26.04), KHÔNG dùng kho Debian.\n'
+  printf 'Kho này cung cấp các phiên bản PHP bổ sung; KwVPS ghim ưu tiên thấp hơn kho Ubuntu chính thức.\n'
   kw_prompt_yes_no_token 'Thêm/cập nhật PPA và kiểm tra lại PHP?' "PPA-PHP:$version" || return 1
   kw_php_ondrej_enable || return 2
   kw_php_apt_candidate "$version" || {
@@ -315,7 +385,8 @@ kw_php_common_ppa_version() {
     [[ $package =~ ^[[:space:]]*php-common[[:space:]]*$ ]] || continue
     candidate=${candidate//[[:space:]]/}
     [[ $candidate =~ ^[0-9]+:[0-9][A-Za-z0-9.+~_-]*$ ]] || continue
-    [[ $source =~ https?://ppa\.launchpad(content)?\.net/ondrej/php/ubuntu/?([[:space:]]|$) ]] || continue
+    [[ $source =~ https?://ppa\.launchpad(content)?\.net/ondrej/php/ubuntu/?([[:space:]]|$) ||
+       $source =~ https?://packages\.sury\.org/php/?[[:space:]]+(noble|resolute)(-[a-z]+)?/main([[:space:]]|$) ]] || continue
     if [[ -z $required ]] || dpkg --compare-versions "$candidate" ge "$required"; then
       if [[ -z $best ]] || dpkg --compare-versions "$candidate" gt "$best"; then best=$candidate; fi
     fi
@@ -369,14 +440,14 @@ kw_php_install_interactive() {
   local choice version candidate candidate_status current_common
   local -a versions=(8.5 8.4 8.3 7.4) packages
   if ((EUID != 0)) || ! kw_os_supported ''; then
-    kw_log ERROR 'Cần root trên Ubuntu 24.04.'
+    kw_log ERROR 'Cần root trên Ubuntu 24.04/26.04.'
     return 2
   fi
   if kw_php_debian_sury_repo_present; then
-    kw_log ERROR 'Đã phát hiện nguồn Debian deb.sury.org trong APT. Gỡ hoặc vô hiệu hóa nguồn này trước khi cài PHP trên Ubuntu.'
+    kw_log ERROR 'Đã phát hiện nguồn Debian deb.sury.org/suite Debian trong APT. Gỡ hoặc vô hiệu hóa nguồn này trước khi cài PHP trên Ubuntu.'
     return 2
   fi
-  printf 'Cài PHP-FPM và extension từ APT; PHP 8.4/8.5 có thể dùng PPA Ubuntu ppa:ondrej/php sau xác nhận.\n'
+  printf 'Cài PHP-FPM và extension từ APT; các bản PHP phụ có thể dùng kho Ondřej Surý cho Ubuntu sau xác nhận.\n'
   printf '1. PHP 8.5\n2. PHP 8.4\n3. PHP 8.3\n4. PHP 7.4 (EOL, chỉ PPA Ondřej; không khuyến nghị)\n0. Quay lại\nChọn: '
   IFS= read -r choice || return 0
   [[ $choice =~ ^[1-4]$ ]] || return 0

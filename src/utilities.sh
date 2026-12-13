@@ -1,9 +1,26 @@
 #!/usr/bin/env bash
 # phpMyAdmin is private to a PuTTY SSH local port-forward, never public Nginx.
 readonly KW_PMA_NGINX=/etc/nginx/conf.d/kwvps-phpmyadmin.conf
-readonly KW_PMA_POOL=/etc/php/8.3/fpm/pool.d/kwvps-phpmyadmin.conf
 readonly KW_PMA_SECURITY=/etc/phpmyadmin/conf.d/99-kwvps-security.php
 readonly KW_PMA_ADMIN_MARKER=/etc/kwvps/pma-admin-managed
+
+kw_pma_php_version() {
+  if [[ -f /etc/php/8.3/fpm/pool.d/kwvps-phpmyadmin.conf || -L /etc/php/8.3/fpm/pool.d/kwvps-phpmyadmin.conf ]]; then
+    printf '8.3\n'
+  elif [[ -f /etc/php/8.5/fpm/pool.d/kwvps-phpmyadmin.conf || -L /etc/php/8.5/fpm/pool.d/kwvps-phpmyadmin.conf ]]; then
+    printf '8.5\n'
+  elif declare -F kw_os_default_php >/dev/null 2>&1 && kw_os_default_php 2>/dev/null; then
+    return 0
+  else
+    printf '8.3\n'
+  fi
+}
+
+kw_pma_pool_path() {
+  local php=${1:-}
+  [[ -n $php ]] || php=$(kw_pma_php_version)
+  printf '/etc/php/%s/fpm/pool.d/kwvps-phpmyadmin.conf\n' "$php"
+}
 
 kw_pma_installed() {
   [[ $(dpkg-query -W -f='${db:Status-Status}' phpmyadmin 2>/dev/null) == installed &&
@@ -70,6 +87,8 @@ EOF
 }
 
 kw_pma_status() {
+  local pool
+  pool=$(kw_pma_pool_path)
   if kw_pma_installed; then
     printf 'phpMyAdmin Ubuntu: '
     dpkg-query -W -f='${Version}\n' phpmyadmin || return 1
@@ -77,7 +96,7 @@ kw_pma_status() {
     printf 'phpMyAdmin: chưa cài.\n'
   fi
   if [[ -f $KW_PMA_NGINX && ! -L $KW_PMA_NGINX ]] &&
-     [[ -f $KW_PMA_POOL && ! -L $KW_PMA_POOL ]] &&
+     [[ -f $pool && ! -L $pool ]] &&
      [[ -f $KW_PMA_SECURITY && ! -L $KW_PMA_SECURITY ]]; then
     printf 'KwVPS endpoint: http://127.0.0.1:9080 (chỉ qua SSH tunnel).\n'
   else
@@ -86,14 +105,17 @@ kw_pma_status() {
 }
 
 kw_pma_ready() {
+  local php pool
+  php=$(kw_pma_php_version)
+  pool=$(kw_pma_pool_path "$php")
   kw_pma_installed || return 2
   [[ -f $KW_PMA_NGINX && ! -L $KW_PMA_NGINX &&
-     -f $KW_PMA_POOL && ! -L $KW_PMA_POOL &&
+     -f $pool && ! -L $pool &&
      -f $KW_PMA_SECURITY && ! -L $KW_PMA_SECURITY ]] || return 2
   cmp -s -- "$KW_PMA_NGINX" <(kw_pma_render_nginx) &&
-    cmp -s -- "$KW_PMA_POOL" <(kw_pma_render_pool) &&
+    cmp -s -- "$pool" <(kw_pma_render_pool) &&
     cmp -s -- "$KW_PMA_SECURITY" <(kw_pma_render_security) || return 2
-  systemctl is-active --quiet nginx && systemctl is-active --quiet php8.3-fpm || return 2
+  systemctl is-active --quiet nginx && systemctl is-active --quiet "php${php}-fpm" || return 2
   # Never accept a public listener for the management endpoint.
   local sockets address found=0 line
   sockets=$(ss -H -ltn '( sport = :9080 )') || return 2
@@ -107,15 +129,16 @@ kw_pma_ready() {
 }
 
 kw_pma_install_plan() {
-  local simulation candidate
-  kw_os_supported '' && kw_php_security_ready 8.3 || return 2
+  local simulation candidate php
+  php=$(kw_pma_php_version)
+  kw_os_supported '' && kw_php_security_ready "$php" || return 2
   kw_has apt-get && kw_has apt-cache && kw_has debconf-set-selections || return 2
-  candidate=$(kw_apt_candidate php8.3-fpm) || return 2
-  kw_php_package_version_safe 8.3 "$candidate" || {
-    kw_log ERROR "PHP 8.3 ứng viên $candidate chưa có bản vá được xác minh."; return 2;
+  candidate=$(kw_apt_candidate "php${php}-fpm") || return 2
+  kw_php_package_version_safe "$php" "$candidate" || {
+    kw_log ERROR "PHP $php ứng viên $candidate chưa có bản vá được xác minh."; return 2;
   }
   simulation=$(LC_ALL=C apt-get -s --no-remove install --no-install-recommends \
-    phpmyadmin php8.3-mbstring php8.3-xml php8.3-zip php8.3-gd 2>&1) || return 2
+    phpmyadmin "php${php}-mbstring" "php${php}-xml" "php${php}-zip" "php${php}-gd" 2>&1) || return 2
   [[ $simulation != *$'\nRemv '* && $simulation != Remv\ * &&
      $simulation != *$'\nPurg '* && $simulation != Purg\ * ]] || return 2
   printf 'Kế hoạch cài gói Ubuntu (không xóa package):\n%s\n' "$simulation"
@@ -123,25 +146,27 @@ kw_pma_install_plan() {
 }
 
 kw_pma_setup_locked() (
-  local nginx_tmp='' pool_tmp='' security_tmp='' added_nginx=0 added_pool=0 added_security=0 committed=0 attempt
+  local nginx_tmp='' pool_tmp='' security_tmp='' added_nginx=0 added_pool=0 added_security=0 committed=0 attempt php pool
+  php=$(kw_pma_php_version)
+  pool=$(kw_pma_pool_path "$php")
   ((EUID == 0)) && kw_os_supported '' && kw_pma_installed || return 2
-  kw_php_security_ready 8.3 && kw_has nginx && kw_has php-fpm8.3 || return 2
+  kw_php_security_ready "$php" && kw_has nginx && kw_has "php-fpm${php}" || return 2
   [[ -d /etc/nginx/conf.d && ! -L /etc/nginx/conf.d &&
-     -d /etc/php/8.3/fpm/pool.d && ! -L /etc/php/8.3/fpm/pool.d &&
+     -d /etc/php/${php}/fpm/pool.d && ! -L /etc/php/${php}/fpm/pool.d &&
      -d /etc/phpmyadmin/conf.d && ! -L /etc/phpmyadmin/conf.d ]] || return 2
-  for path in "$KW_PMA_NGINX" "$KW_PMA_POOL" "$KW_PMA_SECURITY"; do
+  for path in "$KW_PMA_NGINX" "$pool" "$KW_PMA_SECURITY"; do
     [[ ! -e $path && ! -L $path ]] || {
       kw_log ERROR "Đã có cấu hình $path; không ghi đè."; return 2;
     }
   done
-  nginx -t >/dev/null 2>&1 && php-fpm8.3 -t >/dev/null 2>&1 || return 2
+  nginx -t >/dev/null 2>&1 && "php-fpm${php}" -t >/dev/null 2>&1 || return 2
   trap 'if ((committed == 0)); then
     if ((added_nginx)); then rm -f -- "$KW_PMA_NGINX"; fi
-    if ((added_pool)); then rm -f -- "$KW_PMA_POOL"; fi
+    if ((added_pool)); then rm -f -- "$pool"; fi
     if ((added_security)); then rm -f -- "$KW_PMA_SECURITY"; fi
     if ((added_pool || added_security)); then
-      php-fpm8.3 -t >/dev/null 2>&1 && systemctl restart php8.3-fpm >/dev/null 2>&1 &&
-        systemctl is-active --quiet php8.3-fpm || kw_log ERROR "Cần kiểm tra rollback PHP-FPM phpMyAdmin."
+      "php-fpm${php}" -t >/dev/null 2>&1 && systemctl restart "php${php}-fpm" >/dev/null 2>&1 &&
+        systemctl is-active --quiet "php${php}-fpm" || kw_log ERROR "Cần kiểm tra rollback PHP-FPM phpMyAdmin."
     fi
     if ((added_nginx)); then
       nginx -t >/dev/null 2>&1 && systemctl restart nginx >/dev/null 2>&1 &&
@@ -152,7 +177,7 @@ kw_pma_setup_locked() (
   [[ -z $pool_tmp ]] || rm -f -- "$pool_tmp"
   [[ -z $security_tmp ]] || rm -f -- "$security_tmp"' EXIT
   nginx_tmp=$(mktemp /etc/nginx/conf.d/.kwvps-pma.XXXXXXXX) || return 1
-  pool_tmp=$(mktemp /etc/php/8.3/fpm/pool.d/.kwvps-pma.XXXXXXXX) || return 1
+  pool_tmp=$(mktemp "/etc/php/${php}/fpm/pool.d/.kwvps-pma.XXXXXXXX") || return 1
   security_tmp=$(mktemp /etc/phpmyadmin/conf.d/.kwvps-pma.XXXXXXXX) || return 1
   kw_pma_render_nginx > "$nginx_tmp" || return 1
   kw_pma_render_pool > "$pool_tmp" || return 1
@@ -163,19 +188,19 @@ kw_pma_setup_locked() (
   security_tmp=''
   # shellcheck disable=SC2034 # Read by EXIT rollback trap.
   added_security=1
-  mv -T -- "$pool_tmp" "$KW_PMA_POOL" || return 1
+  mv -T -- "$pool_tmp" "$pool" || return 1
   pool_tmp=''
   # shellcheck disable=SC2034 # Read by EXIT rollback trap.
   added_pool=1
-  php-fpm8.3 -t >/dev/null || return 1
+  "php-fpm${php}" -t >/dev/null || return 1
   mv -T -- "$nginx_tmp" "$KW_PMA_NGINX" || return 1
   nginx_tmp=''
   # shellcheck disable=SC2034 # Read by EXIT rollback trap.
   added_nginx=1
   nginx -t >/dev/null || return 1
-  systemctl restart php8.3-fpm && systemctl is-active --quiet php8.3-fpm || return 1
+  systemctl restart "php${php}-fpm" && systemctl is-active --quiet "php${php}-fpm" || return 1
   systemctl restart nginx && systemctl is-active --quiet nginx || return 1
-  systemctl is-active --quiet php8.3-fpm && systemctl is-active --quiet nginx || return 1
+  systemctl is-active --quiet "php${php}-fpm" && systemctl is-active --quiet nginx || return 1
   for ((attempt=0; attempt<10; attempt++)); do
     [[ -S /run/php/kwvps-phpmyadmin.sock ]] && break
     sleep 1
@@ -194,7 +219,7 @@ kw_pma_setup_locked() (
 )
 
 kw_pma_install() (
-  local confirm=${1:-}
+  local confirm=${1:-} php
   [[ $confirm == INSTALL-PMA ]] || return 2
   ((EUID == 0)) && kw_os_supported '' || return 2
   [[ -f /etc/kwvps/install-id && ! -L /etc/kwvps/install-id &&
@@ -202,11 +227,12 @@ kw_pma_install() (
   exec 9>/run/lock/kwvps-pma.lock || return 2
   flock -n 9 || return 1
   kw_pma_installed && { kw_log ERROR 'phpMyAdmin đã cài; không cài lại.'; return 2; }
+  php=$(kw_pma_php_version)
   kw_pma_install_plan || return 2
   printf 'phpmyadmin phpmyadmin/reconfigure-webserver multiselect\n' | debconf-set-selections || return 1
   printf 'phpmyadmin phpmyadmin/dbconfig-install boolean false\n' | debconf-set-selections || return 1
   DEBIAN_FRONTEND=noninteractive apt-get install -y --no-remove --no-install-recommends \
-    phpmyadmin php8.3-mbstring php8.3-xml php8.3-zip php8.3-gd || return 1
+    phpmyadmin "php${php}-mbstring" "php${php}-xml" "php${php}-zip" "php${php}-gd" || return 1
   kw_pma_installed || return 1
   kw_pma_setup_locked || {
     kw_log ERROR 'Gói đã cài nhưng endpoint chưa hoạt động; không mở public. Kiểm tra Nginx/PHP-FPM.'

@@ -18,7 +18,7 @@ source "$KW_UPGRADE_ROOT/src/ssl.sh"
 
 upgrade_usage() {
   printf '%s\n' \
-    'KwVPS upgrade — cho bản KwVPS đã cài trên Ubuntu Server 24.04 LTS.' \
+    'KwVPS upgrade — cho bản KwVPS đã cài trên Ubuntu Server 24.04 / 26.04 LTS.' \
     'bash upgrade.sh --check' \
     'sudo bash upgrade.sh --apply --confirm=UPGRADE-KWVPS' \
     'Giữ nguyên site, /etc/kwvps, backup và service; lưu bản mã cũ tại /opt/kwvps-previous-*.'
@@ -27,7 +27,7 @@ upgrade_usage() {
 upgrade_preflight() {
   local file
   command -v runuser >/dev/null 2>&1 || return 2
-  kw_os_supported '' || { kw_log ERROR 'Chỉ hỗ trợ Ubuntu 24.04.'; return 2; }
+  kw_os_supported '' || { kw_log ERROR 'Chỉ hỗ trợ Ubuntu 24.04/26.04.'; return 2; }
   [[ -f /etc/kwvps/install-id && ! -L /etc/kwvps/install-id && \
      $(< /etc/kwvps/install-id) == kwvps-v1 ]] || {
     kw_log ERROR 'Không tìm thấy bản KwVPS hợp lệ đã cài.'; return 2;
