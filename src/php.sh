@@ -236,10 +236,10 @@ kw_php_sury_ubuntu_repo_add() {
   local codename=$1 source=/etc/apt/sources.list.d/kwvps-ondrej-php.sources
   local key=/etc/apt/keyrings/kwvps-ondrej-php.gpg tmpdir output fpr
   [[ $codename == resolute ]] || return 2
-  kw_has curl && kw_has gpg || {
+  if ! kw_has curl || ! kw_has gpg; then
     kw_log ERROR 'Cần curl và gpg để xác minh khóa kho PHP Ondřej (packages.sury.org).'
     return 2
-  }
+  fi
   [[ -d /etc/apt/sources.list.d && ! -L /etc/apt/sources.list.d ]] || return 2
   if [[ ! -e /etc/apt/keyrings && ! -L /etc/apt/keyrings ]]; then
     install -d -m 0755 -o root -g root /etc/apt/keyrings || return 1
