@@ -192,7 +192,7 @@ kw_php_debian_sury_repo_present() {
 
 kw_php_ondrej_os_version() {
   if declare -F kw_os_version >/dev/null 2>&1; then
-    kw_os_version 2>/dev/null && return 0
+    kw_os_version '' 2>/dev/null && return 0
   fi
   printf '24.04\n'
 }

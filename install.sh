@@ -90,7 +90,7 @@ install_backup_root() {
 install_preflight() {
   local failed=0 os_ver
   kw_os_show
-  os_ver=$(kw_os_version 2>/dev/null || printf 'unknown')
+  os_ver=$(kw_os_version '' 2>/dev/null || printf 'unknown')
   if kw_os_supported ''; then printf '[OK] Ubuntu %s LTS\n' "$os_ver";
   else printf '[STOP] Cần Ubuntu 24.04 hoặc 26.04 LTS\n'; failed=1; fi
   if [[ $(uname -m) == x86_64 ]]; then printf '[OK] x86_64\n';
@@ -137,8 +137,8 @@ install_apply() {
   install_preflight || result=$?
   if ((result == 10)); then return 0; fi
   ((result == 0)) || return 2
-  os_ver=$(kw_os_version) || return 2
-  default_php=$(kw_os_default_php) || return 2
+  os_ver=$(kw_os_version '') || return 2
+  default_php=$(kw_os_default_php '') || return 2
   printf '\nSẽ cài Nginx, PHP %s FPM/CLI cùng extensions, MariaDB, Fail2ban, UFW, cron, nano, curl, git, zip, unzip và KwVPS. Không bật UFW, cấu hình DNS hay SSL.\n' "$default_php"
   printf 'Nhập INSTALL KWVPS để xác nhận: '
   [[ -r /dev/tty ]] || { printf 'Cần terminal tương tác.\n' >&2; return 2; }

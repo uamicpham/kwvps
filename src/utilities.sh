@@ -9,13 +9,14 @@ kw_pma_php_version() {
     printf '8.3\n'
   elif [[ -f /etc/php/8.5/fpm/pool.d/kwvps-phpmyadmin.conf || -L /etc/php/8.5/fpm/pool.d/kwvps-phpmyadmin.conf ]]; then
     printf '8.5\n'
-  elif declare -F kw_os_default_php >/dev/null 2>&1 && kw_os_default_php 2>/dev/null; then
+  elif declare -F kw_os_default_php >/dev/null 2>&1 && kw_os_default_php '' 2>/dev/null; then
     return 0
   else
     printf '8.3\n'
   fi
 }
 
+# shellcheck disable=SC2120 # Optional explicit PHP version override.
 kw_pma_pool_path() {
   local php=${1:-}
   [[ -n $php ]] || php=$(kw_pma_php_version)
@@ -88,7 +89,7 @@ EOF
 
 kw_pma_status() {
   local pool
-  pool=$(kw_pma_pool_path)
+  pool=$(kw_pma_pool_path '')
   if kw_pma_installed; then
     printf 'phpMyAdmin Ubuntu: '
     dpkg-query -W -f='${Version}\n' phpmyadmin || return 1

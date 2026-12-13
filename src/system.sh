@@ -31,6 +31,7 @@ kw_os_field() {
   return 1
 }
 
+# shellcheck disable=SC2120 # Optional os-release fixture path for tests.
 kw_os_version() {
   local file=${1:-}
   if [[ -n $file ]]; then
@@ -40,6 +41,7 @@ kw_os_version() {
   fi
 }
 
+# shellcheck disable=SC2120 # Optional os-release fixture path for tests.
 kw_os_codename() {
   local version
   version=$(kw_os_version "${1:-}") || return 1
@@ -50,6 +52,7 @@ kw_os_codename() {
   esac
 }
 
+# shellcheck disable=SC2120 # Optional os-release fixture path for tests.
 kw_os_default_php() {
   local version
   version=$(kw_os_version "${1:-}") || return 1
