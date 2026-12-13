@@ -71,13 +71,17 @@ setup() {
   [[ "$output" != *'UNEXPECTED_INSTALL'* ]]
 }
 
-@test "Laravel APT tool origin rejects untrusted repository" {
+@test "Laravel APT tool origin rejects untrusted repository and accepts Ubuntu Ports mirrors" {
   apt-cache() { printf 'git | 1.0 | https://example.invalid/ubuntu noble/main amd64 Packages\n'; }
   ! kw_laravel_ubuntu_candidate_origin git 1.0
   apt-cache() { printf 'git | 1.0 | http://security.ubuntu.com/ubuntu noble-security/main amd64 Packages\n'; }
   run kw_laravel_ubuntu_candidate_origin git 1.0
   [ "$status" -eq 0 ]
   [ "$output" = http://security.ubuntu.com/ubuntu ]
+  apt-cache() { printf 'git | 1.0 | http://nova.clouds.ports.ubuntu.com/ubuntu-ports resolute/main arm64 Packages\n'; }
+  run kw_laravel_ubuntu_candidate_origin git 1.0
+  [ "$status" -eq 0 ]
+  [ "$output" = http://nova.clouds.ports.ubuntu.com/ubuntu-ports ]
 }
 
 @test "Laravel Node candidate requires NodeSource 24 origin" {
@@ -109,6 +113,21 @@ setup() {
   }
   kw_laravel_nodesource_isolated_candidate
   [ "$KW_LARAVEL_NODE_CANDIDATE" = 24.22.1-1nodesource1 ]
+}
+
+@test "isolated NodeSource hash matches amd64 and arm64 stanzas independently" {
+  KW_LARAVEL_NODE_APT_OPTS=()
+  apt-cache() {
+    printf 'Package: nodejs\nVersion: 24.22.1-1nodesource1\nArchitecture: amd64\nSHA256: %064d\n\n' 0
+    printf 'Package: nodejs\nVersion: 24.22.1-1nodesource1\nArchitecture: arm64\nSHA256: %064d\n\n' 1
+  }
+  run kw_laravel_nodesource_isolated_hash 24.22.1-1nodesource1 x86_64
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf '%064d' 0)" ]
+  run kw_laravel_nodesource_isolated_hash 24.22.1-1nodesource1 aarch64
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf '%064d' 1)" ]
+  ! kw_laravel_nodesource_isolated_hash 24.22.1-1nodesource1 armv7l
 }
 
 @test "Laravel pnpm/Yarn installation waits for suitable Node" {

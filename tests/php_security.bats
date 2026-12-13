@@ -71,11 +71,15 @@ setup() {
   apt-cache() {
     printf 'php8.3-fpm | 8.3.6-0ubuntu0.24.04.13 | http://nova.clouds.archive.ubuntu.com/ubuntu noble-updates/universe amd64 Packages\n'
     printf 'php8.3-fpm | 8.3.6-0ubuntu0.24.04.13 | http://security.ubuntu.com/ubuntu noble-security/universe amd64 Packages\n'
+    printf 'php8.5-fpm | 8.5.4-0ubuntu1.5 | http://nova.clouds.ports.ubuntu.com/ubuntu-ports resolute-security/universe arm64 Packages\n'
     printf 'php8.4-fpm | 8.4.27-1+ubuntu24.04 | https://ppa.launchpadcontent.net/ondrej/php/ubuntu noble/main amd64 Packages\n'
-    printf 'php8.4-fpm | 8.4.28-4+debsuryorg26.04.1+1 | https://packages.sury.org/php resolute/main amd64 Packages\n'
+    printf 'php8.4-fpm | 8.4.28-4+debsuryorg26.04.1+1 | https://packages.sury.org/php resolute/main arm64 Packages\n'
   }
   kw_php_candidate_provenance 8.3 8.3.6-0ubuntu0.24.04.13
   [ "$KW_PHP_APT_ORIGIN_KIND" = ubuntu ]
+  kw_php_candidate_provenance 8.5 8.5.4-0ubuntu1.5
+  [ "$KW_PHP_APT_ORIGIN_KIND" = ubuntu ]
+  [[ $KW_PHP_APT_ORIGIN_URL == *'ports.ubuntu.com/ubuntu-ports'* ]]
   kw_php_candidate_provenance 8.4 8.4.27-1+ubuntu24.04
   [ "$KW_PHP_APT_ORIGIN_KIND" = ondrej ]
   [[ $KW_PHP_APT_ORIGIN_URL == *'ppa.launchpadcontent.net/ondrej/php/ubuntu'* ]]

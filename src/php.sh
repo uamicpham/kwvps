@@ -149,7 +149,7 @@ kw_php_candidate_provenance() {
       split(origin, fields, /[[:space:]]+/); url=fields[1]; suite=fields[2];
       if (url ~ /^https?:\/\/([[:alnum:]-]+\.)*archive\.ubuntu\.com\/ubuntu\/?$/ ||
           url ~ /^https?:\/\/security\.ubuntu\.com\/ubuntu\/?$/ ||
-          url ~ /^https?:\/\/ports\.ubuntu\.com\/ubuntu-ports\/?$/) kind="ubuntu";
+          url ~ /^https?:\/\/([[:alnum:]-]+\.)*ports\.ubuntu\.com\/ubuntu-ports\/?$/) kind="ubuntu";
       else if (url ~ /^https?:\/\/ppa\.launchpad(content)?\.net\/ondrej\/php\/ubuntu\/?$/ ||
                (url ~ /^https?:\/\/packages\.sury\.org\/php\/?$/ &&
                 suite ~ /^(noble|resolute)(-[a-z]+)?\/main$/)) kind="ondrej";
@@ -844,7 +844,7 @@ kw_php_ioncube_enable() (
   exec 9>/run/lock/kwvps-ioncube.lock || return 2
   flock -n 9 || return 1
   kw_php_version_installed "$version" && kw_php_security_ready "$version" || return 2
-  [[ $(uname -m) == x86_64 ]] || { kw_log ERROR 'Loader hiện chỉ hỗ trợ Linux x86_64.'; return 2; }
+  kw_arch_supported '' || { kw_log ERROR 'Loader hiện chỉ hỗ trợ Linux x86_64 hoặc aarch64.'; return 2; }
   source_file="/root/kwvps-loaders/ioncube_loader_lin_${version}.so"
   target="/usr/local/lib/kwvps/ioncube/ioncube_loader_lin_${version}.so"
   ini=$(kw_php_ioncube_path "$version") || return 2

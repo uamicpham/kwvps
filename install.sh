@@ -88,13 +88,14 @@ install_backup_root() {
 }
 
 install_preflight() {
-  local failed=0 os_ver
+  local failed=0 os_ver arch
   kw_os_show
   os_ver=$(kw_os_version '' 2>/dev/null || printf 'unknown')
   if kw_os_supported ''; then printf '[OK] Ubuntu %s LTS\n' "$os_ver";
   else printf '[STOP] Cần Ubuntu 24.04 hoặc 26.04 LTS\n'; failed=1; fi
-  if [[ $(uname -m) == x86_64 ]]; then printf '[OK] x86_64\n';
-  else printf '[STOP] Kiến trúc này chưa được hỗ trợ; cần x86_64.\n'; failed=1; fi
+  arch=$(uname -m)
+  if kw_arch_supported "$arch"; then printf '[OK] %s\n' "$arch";
+  else printf '[STOP] Kiến trúc này chưa được hỗ trợ; cần x86_64 hoặc aarch64.\n'; failed=1; fi
   if [[ -d /run/systemd/system ]]; then printf '[OK] systemd\n';
   else printf '[STOP] systemd chưa chạy\n'; failed=1; fi
   if install_existing_panel; then

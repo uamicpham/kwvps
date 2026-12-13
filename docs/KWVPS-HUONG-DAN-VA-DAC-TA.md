@@ -41,7 +41,7 @@ Không có tính năng AI router hoặc AI Agent.
 
 ### 1.1. Hệ điều hành và nền tảng
 
-- Hệ điều hành hỗ trợ: **Ubuntu Server 24.04 LTS (`noble`) và Ubuntu Server 26.04 LTS (`resolute`)**, kiến trúc `x86_64`, `systemd`, máy ảo/VPS đầy đủ. PHP-FPM nền tảng mặc định khi cài mới là PHP 8.3 trên Ubuntu 24.04 và PHP 8.5 trên Ubuntu 26.04; các phiên bản PHP bổ sung trên Ubuntu 24.04 dùng `ppa:ondrej/php`, trên Ubuntu 26.04 dùng `packages.sury.org/php` (`resolute`) với khóa GPG đã ghim và ưu tiên APT 100.
+- Hệ điều hành hỗ trợ: **Ubuntu Server 24.04 LTS (`noble`) và Ubuntu Server 26.04 LTS (`resolute`)**, kiến trúc `x86_64` (`amd64`) hoặc `aarch64` (`arm64`), `systemd`, máy ảo/VPS đầy đủ. PHP-FPM nền tảng mặc định khi cài mới là PHP 8.3 trên Ubuntu 24.04 và PHP 8.5 trên Ubuntu 26.04; các phiên bản PHP bổ sung trên Ubuntu 24.04 dùng `ppa:ondrej/php`, trên Ubuntu 26.04 dùng `packages.sury.org/php` (`resolute`) với khóa GPG đã ghim và ưu tiên APT 100.
 - Ubuntu/Debian phiên bản khác chỉ được công bố hỗ trợ sau khi có kiểm thử riêng. Không suy ra tương thích chỉ vì dùng apt.
 - Kiến trúc máy phải được nhận diện. Chỉ cho phép cài các gói và binary phù hợp; ionCube và cloudflared cần kiểm tra riêng kiến trúc/phiên bản.
 - Stack dự kiến: Nginx, PHP-FPM đa phiên bản, MariaDB, Redis, Fail2ban, UFW. Cloudflared và phpMyAdmin là thành phần tùy chọn.

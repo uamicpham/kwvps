@@ -1,6 +1,6 @@
 # KwVPS
 
-Dự án script quản lý VPS cho **Ubuntu Server 24.04 LTS và 26.04 LTS sạch, x86_64 và systemd**.
+Dự án script quản lý VPS cho **Ubuntu Server 24.04 LTS và 26.04 LTS sạch, kiến trúc `x86_64` (`amd64`) hoặc `aarch64` (`arm64`) và `systemd`**.
 
 Sau khi cài, lệnh mở menu là `kwvps`.
 
@@ -14,13 +14,13 @@ Deploy yêu cầu Git, PHP CLI đúng phiên bản site và Composer; frontend c
 
 ## Trạng thái
 
-Mã nguồn phiên bản `0.50.23`; kiểm tra [GitHub Releases](https://github.com/uamicpham/kwvps/releases) để biết bản đã công bố. Hỗ trợ song song **Ubuntu 24.04 LTS** (PHP nền tảng `8.3`) và **Ubuntu 26.04 LTS** (PHP nền tảng `8.5`, kho phụ Ondřej `packages.sury.org` suite `resolute`, `cloudflared` suite `any`). Laravel Clone/Pull qua SSH dùng đúng Deploy Key riêng của user site, tự ghim host key chính thức của `github.com` vào `known_hosts` của site và reload PHP-FPM sau deploy. Đổi tên miền hỗ trợ vhost Laravel release HTTP do KwVPS tạo và chuyển connector/token Tunnel riêng sang site ID mới; hostname route/DNS trên Cloudflare cần đổi thủ công. Xem [ghi chú 0.50.23](docs/RELEASE-NOTES-0.50.23.md). Tunnel token/connector có thể lưu riêng theo site; connector chung cũ vẫn được giữ. Khi xác nhận chuyển site sang Tunnel, KwVPS tự cập nhật Cloudflare Real IP nếu thiếu. API token Cloudflare dùng riêng theo site; backup cấu hình domain có thể kèm API token mã hóa bằng mật khẩu, nhưng chưa chứa Tunnel token/route. Xem [bảng trạng thái](docs/TRANG-THAI-CHUC-NANG.md).
+Mã nguồn phiên bản `0.50.24`; kiểm tra [GitHub Releases](https://github.com/uamicpham/kwvps/releases) để biết bản đã công bố. Hỗ trợ song song **Ubuntu 24.04 LTS** (PHP nền tảng `8.3`) và **Ubuntu 26.04 LTS** (PHP nền tảng `8.5`, kho phụ Ondřej `packages.sury.org` suite `resolute`, `cloudflared` suite `any`) trên cả kiến trúc **`x86_64` (`amd64`) và `aarch64` (`arm64`)**. Laravel Clone/Pull qua SSH dùng đúng Deploy Key riêng của user site, tự ghim host key chính thức của `github.com` vào `known_hosts` của site và reload PHP-FPM sau deploy. Đổi tên miền hỗ trợ vhost Laravel release HTTP do KwVPS tạo và chuyển connector/token Tunnel riêng sang site ID mới; hostname route/DNS trên Cloudflare cần đổi thủ công. Xem [ghi chú 0.50.24](docs/RELEASE-NOTES-0.50.24.md). Tunnel token/connector có thể lưu riêng theo site; connector chung cũ vẫn được giữ. Khi xác nhận chuyển site sang Tunnel, KwVPS tự cập nhật Cloudflare Real IP nếu thiếu. API token Cloudflare dùng riêng theo site; backup cấu hình domain có thể kèm API token mã hóa bằng mật khẩu, nhưng chưa chứa Tunnel token/route. Xem [bảng trạng thái](docs/TRANG-THAI-CHUC-NANG.md).
 
 Quản lý Sites có tạo, đổi tên miền HTTP mẫu/Laravel release, clone source/code, xóa với hai lựa chọn giữ vùng phục hồi/xóa sạch và phân lại quyền. Menu Backup có phục hồi hoặc xóa sạch gói site đã giữ. Tunnel/route thật đã được thử trên VPS lab; đổi tên site chuyển connector/token Tunnel riêng nhưng không tự cập nhật DNS/route Cloudflare hoặc URL ứng dụng. Các thao tác không xóa dùng xác nhận `y/N`; xóa yêu cầu gõ lại đối tượng. **Không cài đè lên VPS LarVPS, web stack có sẵn hoặc máy chứa website/dữ liệu.**
 
 ## Cài bằng một dòng trên VPS mới
 
-Chỉ chạy trên **Ubuntu Server 24.04 LTS hoặc 26.04 LTS sạch, x86_64, systemd**, có `curl`, `python3`, `tar`, `sha256sum` và quyền `sudo`/root. Không chạy trên VPS đã có website, LarVPS hay web stack khác. Bộ cài yêu cầu nhập `INSTALL KWVPS` trước khi cài package.
+Chỉ chạy trên **Ubuntu Server 24.04 LTS hoặc 26.04 LTS sạch, `x86_64` hoặc `aarch64` (`arm64`), `systemd`**, có `curl`, `python3`, `tar`, `sha256sum` và quyền `sudo`/root. Không chạy trên VPS đã có website, LarVPS hay web stack khác. Bộ cài yêu cầu nhập `INSTALL KWVPS` trước khi cài package.
 
 ```bash
 set -o pipefail; curl -fsSL https://raw.githubusercontent.com/uamicpham/kwvps/main/scripts/bootstrap-release.sh | sudo bash -s -- --apply

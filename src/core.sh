@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Shared primitives. No writes, network access, eval, or automatic sudo.
-readonly KW_VERSION='0.50.23'
+readonly KW_VERSION='0.50.24'
 KW_PREVIEW=0
 
 kw_log() {
@@ -120,6 +120,24 @@ kw_domain_valid() {
 kw_port_valid() {
   [[ $1 =~ ^[0-9]{1,5}$ ]] || return 1
   ((10#$1 >= 1 && 10#$1 <= 65535))
+}
+
+# shellcheck disable=SC2120 # Optional architecture override for tests.
+kw_arch_supported() {
+  local arch=${1:-}
+  [[ -n $arch ]] || arch=$(uname -m)
+  [[ $arch == x86_64 || $arch == aarch64 ]]
+}
+
+# shellcheck disable=SC2120 # Optional architecture override for tests.
+kw_arch_deb() {
+  local arch=${1:-}
+  [[ -n $arch ]] || arch=$(uname -m)
+  case "$arch" in
+    x86_64) printf 'amd64\n' ;;
+    aarch64) printf 'arm64\n' ;;
+    *) return 1 ;;
+  esac
 }
 
 kw_main() {

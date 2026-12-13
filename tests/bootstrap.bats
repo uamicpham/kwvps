@@ -44,20 +44,33 @@ setup() {
 }
 
 @test "bootstrap refuses an unsupported CPU before network access" {
-  printf '%s\n' '#!/usr/bin/env bash' 'printf "aarch64\n"' > "$BATS_TEST_TMPDIR/bin/uname"
+  printf '%s\n' '#!/usr/bin/env bash' 'printf "armv7l\n"' > "$BATS_TEST_TMPDIR/bin/uname"
   chmod 0755 "$BATS_TEST_TMPDIR/bin/uname"
   PATH="$BATS_TEST_TMPDIR/bin:$PATH" run bash scripts/bootstrap-release.sh --check --release=v1.2.3
   [ "$status" -eq 2 ]
-  [[ "$output" == *'cần x86_64'* ]]
+  [[ "$output" == *'cần x86_64 hoặc aarch64'* ]]
   [ ! -e "$BATS_TEST_TMPDIR/curl-args" ]
 }
 
-@test "installer preflight refuses an unsupported CPU" {
+@test "bootstrap accepts aarch64 CPU and invokes installer check" {
   printf '%s\n' '#!/usr/bin/env bash' 'printf "aarch64\n"' > "$BATS_TEST_TMPDIR/bin/uname"
+  chmod 0755 "$BATS_TEST_TMPDIR/bin/uname"
+  PATH="$BATS_TEST_TMPDIR/bin:$PATH" run bash scripts/bootstrap-release.sh --check --release=v1.2.3
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'INSTALLER_CHECKED:--check'* ]]
+}
+
+@test "installer preflight refuses an unsupported CPU and accepts aarch64" {
+  printf '%s\n' '#!/usr/bin/env bash' 'printf "armv7l\n"' > "$BATS_TEST_TMPDIR/bin/uname"
   chmod 0755 "$BATS_TEST_TMPDIR/bin/uname"
   PATH="$BATS_TEST_TMPDIR/bin:$PATH" run bash install.sh --check
   [ "$status" -ne 0 ]
-  [[ "$output" == *'Kiến trúc này chưa được hỗ trợ; cần x86_64'* ]]
+  [[ "$output" == *'Kiến trúc này chưa được hỗ trợ; cần x86_64 hoặc aarch64'* ]]
+
+  printf '%s\n' '#!/usr/bin/env bash' 'printf "aarch64\n"' > "$BATS_TEST_TMPDIR/bin/uname"
+  chmod 0755 "$BATS_TEST_TMPDIR/bin/uname"
+  PATH="$BATS_TEST_TMPDIR/bin:$PATH" run bash install.sh --check
+  [[ "$output" == *'[OK] aarch64'* ]]
 }
 
 @test "installer wires root-only backup directory creation into new installs" {

@@ -244,7 +244,7 @@ kw_laravel_ubuntu_candidate_origin() {
       split(origin, parts, /[[:space:]]+/); url=parts[1];
       if (url ~ /^https?:\/\/([[:alnum:]-]+\.)*archive\.ubuntu\.com\/ubuntu\/?$/ ||
           url ~ /^https?:\/\/security\.ubuntu\.com\/ubuntu\/?$/ ||
-          url ~ /^https?:\/\/ports\.ubuntu\.com\/ubuntu-ports\/?$/) {
+          url ~ /^https?:\/\/([[:alnum:]-]+\.)*ports\.ubuntu\.com\/ubuntu-ports\/?$/) {
         trusted=1; if (first == "") first=url
       } else untrusted=1
     }
@@ -405,9 +405,10 @@ kw_laravel_nodesource_isolated_candidate() {
 }
 
 kw_laravel_nodesource_isolated_hash() {
-  local candidate=$1 records
+  local candidate=$1 deb_arch records
+  deb_arch=$(kw_arch_deb "${2:-}") || return 2
   records=$(LC_ALL=C apt-cache "${KW_LARAVEL_NODE_APT_OPTS[@]}" show "nodejs=$candidate") || return 2
-  awk -v wanted="$candidate" '
+  awk -v wanted="$candidate" -v wanted_arch="$deb_arch" '
     BEGIN { RS=""; FS="\n" }
     { version=""; arch=""; hash="";
       for (i=1; i<=NF; i++) {
@@ -415,7 +416,7 @@ kw_laravel_nodesource_isolated_hash() {
         if ($i ~ /^Architecture: /) arch=substr($i, 15);
         if ($i ~ /^SHA256: /) hash=substr($i, 9)
       }
-      if (version != wanted || arch != "amd64") next;
+      if (version != wanted || arch != wanted_arch) next;
       if (length(hash) != 64 || hash !~ /^[0-9a-f]+$/) bad=1;
       else if (expected != "" && expected != hash) bad=1;
       else expected=hash
@@ -537,10 +538,10 @@ kw_laravel_node_install() (
     kw_log ERROR 'APT không xác minh được kho NodeSource riêng; không đổi APT toàn VPS.'; return 2;
   }
   kw_laravel_nodesource_isolated_candidate || {
-    kw_log ERROR 'Không tìm được Node.js 24 amd64 từ NodeSource.'; return 2;
+    kw_log ERROR 'Không tìm được Node.js 24 phù hợp kiến trúc từ NodeSource.'; return 2;
   }
   candidate=$KW_LARAVEL_NODE_CANDIDATE
-  expected=$(kw_laravel_nodesource_isolated_hash "$candidate") || {
+  expected=$(kw_laravel_nodesource_isolated_hash "$candidate" '') || {
     kw_log ERROR 'Không đọc được SHA-256 từ chỉ mục APT đã ký.'; return 2;
   }
   printf 'Node.js/npm hiện tại toàn VPS: '
@@ -621,8 +622,8 @@ kw_laravel_frontend_install() {
 
 kw_laravel_install_tool_locked() {
   local domain=$1 tool=$2 php
-  if ! { ((EUID == 0)) && kw_os_supported '' && [[ $(uname -m) == x86_64 ]]; }; then
-    kw_log ERROR 'Cần root trên Ubuntu 24.04/26.04 x86_64 để cài công cụ.'
+  if ! { ((EUID == 0)) && kw_os_supported '' && kw_arch_supported ''; }; then
+    kw_log ERROR 'Cần root trên Ubuntu 24.04/26.04 (x86_64/aarch64) để cài công cụ.'
     return 2
   fi
   kw_has apt-get && kw_has apt-cache && kw_has dpkg-query || return 2

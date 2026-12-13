@@ -29,8 +29,9 @@ for tool in curl python3 sha256sum tar mktemp uname; do
     exit 2
   }
 done
-[[ $(uname -m) == x86_64 ]] || {
-  printf 'Kiến trúc chưa hỗ trợ; cần x86_64. Chưa tải hoặc cài KwVPS.\n' >&2
+arch=$(uname -m)
+[[ $arch == x86_64 || $arch == aarch64 ]] || {
+  printf 'Kiến trúc chưa hỗ trợ; cần x86_64 hoặc aarch64 (arm64). Chưa tải hoặc cài KwVPS.\n' >&2
   exit 2
 }
 

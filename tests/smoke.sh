@@ -69,6 +69,12 @@ assert test "$(kw_os_default_php <(printf 'VERSION_ID="24.04"\n'))" = 8.3
 assert test "$(kw_os_default_php <(printf 'VERSION_ID="26.04"\n'))" = 8.5
 assert test "$(kw_os_codename <(printf 'VERSION_ID="26.04"\n'))" = resolute
 assert test "$(kw_pma_pool_path 8.5)" = '/etc/php/8.5/fpm/pool.d/kwvps-phpmyadmin.conf'
+assert kw_arch_supported x86_64
+assert kw_arch_supported aarch64
+reject kw_arch_supported armv7l
+assert test "$(kw_arch_deb x86_64)" = amd64
+assert test "$(kw_arch_deb aarch64)" = arm64
+reject kw_arch_deb armv7l
 output=$(bash kwvps --version)
 assert test "$output" = "KwVPS $KW_VERSION"
 if [[ $(uname -s) == Linux && $EUID -ne 0 ]]; then
@@ -131,13 +137,17 @@ laravel_isolated_node_fixture() (
     case "$1" in
       policy) printf 'nodejs:\n  Candidate: 24.22.1-1nodesource1\n' ;;
       madison) printf 'nodejs | 24.22.1-1nodesource1 | https://deb.nodesource.com/node_24.x nodistro/main amd64 Packages\n' ;;
-      show) printf 'Package: nodejs\nVersion: 24.22.1-1nodesource1\nArchitecture: amd64\nSHA256: %064d\n\n' 0 ;;
+      show)
+        printf 'Package: nodejs\nVersion: 24.22.1-1nodesource1\nArchitecture: amd64\nSHA256: %064d\n\n' 0
+        printf 'Package: nodejs\nVersion: 24.22.1-1nodesource1\nArchitecture: arm64\nSHA256: %064d\n\n' 1
+        ;;
       *) return 99 ;;
     esac
   }
   kw_laravel_nodesource_isolated_candidate || return 1
   [[ $KW_LARAVEL_NODE_CANDIDATE == 24.22.1-1nodesource1 ]] || return 1
-  [[ $(kw_laravel_nodesource_isolated_hash "$KW_LARAVEL_NODE_CANDIDATE") == $(printf '%064d' 0) ]]
+  [[ $(kw_laravel_nodesource_isolated_hash "$KW_LARAVEL_NODE_CANDIDATE" x86_64) == $(printf '%064d' 0) ]] || return 1
+  [[ $(kw_laravel_nodesource_isolated_hash "$KW_LARAVEL_NODE_CANDIDATE" aarch64) == $(printf '%064d' 1) ]]
 )
 assert laravel_isolated_node_fixture
 output=$(

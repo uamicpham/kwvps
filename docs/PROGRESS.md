@@ -1,5 +1,12 @@
 # Tiến độ KwVPS
 
+## 0.50.24 — 13/12/2026
+
+- **Mở rộng hỗ trợ kiến trúc `aarch64` (`arm64`) song song với `x86_64` (`amd64`):**
+  - Bổ sung `kw_arch_supported` và `kw_arch_deb` trong `src/core.sh`; cho phép cả `x86_64` và `aarch64` tại `scripts/bootstrap-release.sh`, `install.sh`, `src/laravel.sh` và `src/php.sh` (ionCube Loader).
+  - Xác minh SHA-256 gói Node.js 24 cô lập từ NodeSource (`kw_laravel_nodesource_isolated_hash`) theo đúng kiến trúc Debian thực tế (`amd64` trên `x86_64`, `arm64` trên `aarch64`).
+  - Mở rộng bộ kiểm tra nguồn kho Ubuntu chính thức (`kw_php_candidate_provenance`, `kw_laravel_ubuntu_candidate_origin`) chấp nhận cả các cloud mirror subdomain của `*.ports.ubuntu.com/ubuntu-ports` dùng trên VPS ARM64.
+
 ## 0.50.23 — 13/12/2026
 
 - **Hỗ trợ đầy đủ Ubuntu Server 26.04 LTS (`resolute`) song song với Ubuntu 24.04 LTS (`noble`):**
