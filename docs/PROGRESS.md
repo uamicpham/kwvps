@@ -1,5 +1,12 @@
 # Tiến độ KwVPS
 
+## 0.50.25 — 16/12/2026
+
+- **Giải quyết xung đột phụ thuộc APT (`libpcre2-8-0`, `php-common`...) khi cài PHP bổ sung từ kho Ondřej trên Ubuntu 26.04/24.04:**
+  - Khi ghim toàn cục `/etc/apt/preferences.d/kwvps-ondrej-php.pref` (`Pin-Priority: 100`) ngăn APT Solver chọn các thư viện hỗ trợ cập nhật trong kho Ondřej (như `libpcre2-8-0 >= 10.47` trên Ubuntu 26.04), `kw_php_simulate_install` (`src/php.sh`) và `kw_laravel_apt_plan` (`src/laravel.sh`) tự động dùng thư mục `preferencesparts` tạm thời (`kw_php_ondrej_apt_with_deps`) chỉ cho phiên cài đó.
+  - Giữ nguyên file ghim `Pin-Priority: 100` trên đĩa, từ chối mọi kế hoạch có `Remv`/`Purg` hoặc làm thay đổi gói `phpX.Y-*` của phiên bản PHP khác đang chạy trên VPS.
+  - Đồng bộ `DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a` cho `install.sh` và cập nhật lệnh cài một dòng chung tương thích `sudo-rs` trên Ubuntu 26.04 trong `README.md`.
+
 ## 0.50.24 — 13/12/2026
 
 - **Mở rộng hỗ trợ kiến trúc `aarch64` (`arm64`) song song với `x86_64` (`amd64`):**

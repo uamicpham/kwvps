@@ -335,6 +335,24 @@ assert test "${output#*'2. PHP 8.4'}" != "$output"
 assert test "${output#*'3. PHP 8.3'}" != "$output"
 assert test "${output#*'4. PHP 7.4'}" != "$output"
 assert test "${output#*'SELECTED=8.3'}" != "$output"
+php_ondrej_deps_fixture() (
+  KW_PHP_APT_ORIGIN_KIND=ondrej
+  kw_php_common_ppa_version() {
+    KW_PHP_COMMON_VERSION='2:108+debsuryorg26.04.1+1'
+    KW_PHP_COMMON_ORIGIN_URL='https://packages.sury.org/php'
+  }
+  apt-get() {
+    if [[ " $* " == *'Dir::Etc::preferencesparts='* ]]; then
+      printf 'Inst php-common (2:108+debsuryorg26.04.1+1)\nInst libpcre2-8-0 (10.49-1+debsuryorg26.04.1+1)\nInst php8.3-fpm (8.3.37-5+debsuryorg26.04.1+1)\n'
+      return 0
+    fi
+    printf ' php8.3-common : Depends: php-common (>= 2:103~)\n php8.3-cli : Depends: libpcre2-8-0 (>= 10.47)\n' >&2
+    return 100
+  }
+  kw_php_simulate_install 8.3 'php8.3-fpm=8.3.37-5+debsuryorg26.04.1+1' php8.3-cli >/dev/null || return 1
+  [[ $KW_PHP_INSTALL_ONDREJ_DEPS == 1 ]]
+)
+assert php_ondrej_deps_fixture
 assert bash kwvps --preview </dev/null >/dev/null
 reject bash kwvps --laravel-deploy example.com --unknown
 assert bash install.sh --help >/dev/null

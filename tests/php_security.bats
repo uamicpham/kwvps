@@ -230,6 +230,39 @@ setup() {
   [ -z "$KW_PHP_INSTALL_PPA_COMMON" ]
 }
 
+@test "Ondrej PHP install unlocks shared library dependencies like libpcre2-8-0 while protecting other PHP versions" {
+  KW_PHP_APT_ORIGIN_KIND=ondrej
+  kw_php_common_ppa_version() {
+    KW_PHP_COMMON_VERSION='2:108+debsuryorg26.04.1+1'
+    KW_PHP_COMMON_ORIGIN_URL='https://packages.sury.org/php'
+  }
+  apt-get() {
+    if [[ " $* " == *'Dir::Etc::preferencesparts='* ]]; then
+      printf 'Inst php-common (2:108+debsuryorg26.04.1+1)\nInst libpcre2-8-0 (10.49-1+debsuryorg26.04.1+1)\nInst php8.3-fpm (8.3.37-5+debsuryorg26.04.1+1)\nInst php8.3-cli (8.3.37-5+debsuryorg26.04.1+1)\n'
+      return 0
+    fi
+    if [[ " $* " == *' php-common='* ]]; then
+      printf ' php8.3-cli : Depends: libpcre2-8-0 (>= 10.47) but 10.46-1ubuntu0.1 is to be installed\nE: Unable to satisfy dependencies.\n' >&2
+      return 100
+    fi
+    printf ' php8.3-common : Depends: php-common (>= 2:103~) but 2:99ubuntu1 is to be installed\n' >&2
+    return 100
+  }
+  kw_php_simulate_install 8.3 'php8.3-fpm=8.3.37-5+debsuryorg26.04.1+1' php8.3-cli
+  [ "$KW_PHP_INSTALL_ONDREJ_DEPS" = 1 ]
+  [ "${KW_PHP_INSTALL_PACKAGES[0]}" = 'php-common=2:108+debsuryorg26.04.1+1' ]
+
+  apt-get() {
+    if [[ " $* " == *'Dir::Etc::preferencesparts='* ]]; then
+      printf 'Inst php8.5-fpm (8.5.14-1+debsuryorg26.04.1+1)\nInst php8.3-fpm (8.3.37-5+debsuryorg26.04.1+1)\n'
+      return 0
+    fi
+    printf ' php8.3-cli : Depends: libpcre2-8-0 (>= 10.47) but 10.46-1ubuntu0.1 is to be installed\n' >&2
+    return 100
+  }
+  ! kw_php_simulate_install 8.3 'php8.3-fpm=8.3.37-5+debsuryorg26.04.1+1' php8.3-cli
+}
+
 @test "PHP security menu is read-only and key-only SSH remains unavailable" {
   run kw_catalog php
   [ "$status" -eq 0 ]

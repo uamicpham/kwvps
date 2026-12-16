@@ -60,6 +60,28 @@ setup() {
   [[ "$output" == *'APT không mô phỏng được'* ]]
 }
 
+@test "Laravel APT plan unlocks Ondrej dependencies for php-cli without touching other PHP versions" {
+  apt-get() {
+    if [[ " $* " == *'Dir::Etc::preferencesparts='* ]]; then
+      printf 'Inst libpcre2-8-0 (10.49-1+debsuryorg26.04.1+1)\nInst php8.3-cli (8.3.37-5+debsuryorg26.04.1+1)\n'
+      return 0
+    fi
+    printf ' php8.3-cli : Depends: libpcre2-8-0 (>= 10.47)\n' >&2
+    return 100
+  }
+  kw_laravel_apt_plan php8.3-cli 8.3.37-5+debsuryorg26.04.1+1 1 8.3
+  [ "$KW_LARAVEL_APT_ONDREJ_DEPS" = 1 ]
+
+  apt-get() {
+    if [[ " $* " == *'Dir::Etc::preferencesparts='* ]]; then
+      printf 'Inst php8.5-cli (8.5.14-1)\nInst php8.3-cli (8.3.37-5+debsuryorg26.04.1+1)\n'
+      return 0
+    fi
+    return 100
+  }
+  ! kw_laravel_apt_plan php8.3-cli 8.3.37-5+debsuryorg26.04.1+1 1 8.3
+}
+
 @test "Laravel APT install cancellation never invokes package mutation" {
   kw_apt_candidate() { printf '1.0\n'; }
   kw_laravel_ubuntu_candidate_origin() { printf 'http://security.ubuntu.com/ubuntu\n'; }

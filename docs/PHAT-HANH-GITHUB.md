@@ -2,7 +2,7 @@
 
 ## Trạng thái
 
-Mã nguồn `0.50.24` và [ghi chú phát hành](RELEASE-NOTES-0.50.24.md) đã sẵn sàng. Chỉ coi tag là bản công khai sau khi workflow tạo GitHub Release và tài sản tải về thành công. README có lệnh cài ngắn tự lấy release mới nhất và lệnh ghim tag/checksum để kiểm soát chặt hơn. VPS đã cài có thể chọn **Quản lý Update → Kiểm tra / cập nhật KwVPS** để lấy release; gói được xác minh bằng SHA-256 từ GitHub API trước khi áp dụng. Bản cài mới chỉ hỗ trợ VPS Ubuntu Server 24.04 hoặc 26.04 LTS sạch, `x86_64` hoặc `aarch64` (`arm64`) và `systemd`; không cài đè LarVPS hay web stack khác.
+Mã nguồn `0.50.25` và [ghi chú phát hành](RELEASE-NOTES-0.50.25.md) đã sẵn sàng. Chỉ coi tag là bản công khai sau khi workflow tạo GitHub Release và tài sản tải về thành công. README có lệnh cài ngắn tự lấy release mới nhất và lệnh ghim tag/checksum để kiểm soát chặt hơn. VPS đã cài có thể chọn **Quản lý Update → Kiểm tra / cập nhật KwVPS** để lấy release; gói được xác minh bằng SHA-256 từ GitHub API trước khi áp dụng. Bản cài mới chỉ hỗ trợ VPS Ubuntu Server 24.04 hoặc 26.04 LTS sạch, `x86_64` hoặc `aarch64` (`arm64`) và `systemd`; không cài đè LarVPS hay web stack khác.
 
 ## Chuẩn bị GitHub
 

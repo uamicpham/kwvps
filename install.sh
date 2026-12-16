@@ -154,7 +154,9 @@ install_apply() {
     printf 'DỪNG: PHP %s ứng viên (%s) chưa có bản vá RCE được xác minh cho Ubuntu %s.\n' "$default_php" "$candidate" "$os_ver" >&2
     return 2
   fi
-  apt-get install -y nginx "php${default_php}-fpm" "php${default_php}-cli" "php${default_php}-mysql" "php${default_php}-mbstring" "php${default_php}-xml" "php${default_php}-curl" "php${default_php}-zip" "php${default_php}-gd" "php${default_php}-intl" "php${default_php}-bcmath" mariadb-server fail2ban ufw cron nano curl git zip unzip || {
+  DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get install -y \
+    -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
+    nginx "php${default_php}-fpm" "php${default_php}-cli" "php${default_php}-mysql" "php${default_php}-mbstring" "php${default_php}-xml" "php${default_php}-curl" "php${default_php}-zip" "php${default_php}-gd" "php${default_php}-intl" "php${default_php}-bcmath" mariadb-server fail2ban ufw cron nano curl git zip unzip || {
     printf 'ERROR: Cài package thất bại; cần kiểm tra APT trước khi chạy lại KwVPS.\n' >&2
     return 1
   }

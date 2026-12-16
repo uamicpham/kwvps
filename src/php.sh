@@ -398,38 +398,73 @@ kw_php_common_ppa_version() {
   KW_PHP_COMMON_ORIGIN_URL=$KW_PHP_APT_ORIGIN_URL
 }
 
+kw_php_ondrej_apt_with_deps() (
+  local prefs_dir entry name
+  prefs_dir=$(mktemp -d /tmp/kwvps-ondrej-prefs.XXXXXXXX) || return 1
+  trap 'rm -rf -- "$prefs_dir"' EXIT
+  chmod 0755 -- "$prefs_dir" || return 1
+  if [[ -d /etc/apt/preferences.d && ! -L /etc/apt/preferences.d ]]; then
+    for entry in /etc/apt/preferences.d/*; do
+      [[ -f $entry && ! -L $entry ]] || continue
+      name=${entry##*/}
+      [[ $name == kwvps-ondrej-php.pref ]] && continue
+      cp -p -- "$entry" "$prefs_dir/$name" || return 1
+    done
+  fi
+  DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a \
+    apt-get -o "Dir::Etc::preferencesparts=$prefs_dir" "$@"
+)
+
 kw_php_simulate_install() {
-  local version=$1 required='' common_reason=''
+  local version=$1 required='' common_reason='' tried_common=0
   shift
-  local -a packages=("$@")
+  local -a base_packages=("$@") packages=("$@")
   KW_PHP_INSTALL_PPA_COMMON=''
+  KW_PHP_INSTALL_ONDREJ_DEPS=0
   if ! KW_PHP_INSTALL_SIMULATION=$(LC_ALL=C apt-get -s --no-remove --no-install-recommends install "${packages[@]}" 2>&1); then
-    if [[ $KW_PHP_APT_ORIGIN_KIND == ondrej ]] && kw_php_common_requirement "$KW_PHP_INSTALL_SIMULATION"; then
-      required=$KW_PHP_COMMON_REQUIRED
-      common_reason="cần php-common >= $required"
-    elif [[ $version == 7.4 && $KW_PHP_APT_ORIGIN_KIND == ondrej ]] &&
-         grep -Eq '^ php-common[[:space:]]*:[[:space:]]*Breaks:[[:space:]]*php7\.4-common([[:space:]]|$)' <<< "$KW_PHP_INSTALL_SIMULATION"; then
-      common_reason='php-common hiện tại xung đột với php7.4-common'
-    else
+    if [[ $KW_PHP_APT_ORIGIN_KIND != ondrej ]]; then
       kw_log ERROR 'APT không mô phỏng được kế hoạch cài gói; chưa thay đổi VPS.'
       printf '%s\n' "$KW_PHP_INSTALL_SIMULATION"
       return 2
     fi
-    kw_php_common_ppa_version "$version" "$required" || {
-      kw_log ERROR "Không tìm được php-common tương thích từ PPA Ondřej ($common_reason); không cài."
-      printf '%s\n' "$KW_PHP_INSTALL_SIMULATION"
-      return 2
-    }
-    packages=("php-common=$KW_PHP_COMMON_VERSION" "${packages[@]}")
-    printf 'APT %s; thử bản PPA %s từ %s.\n' "$common_reason" "$KW_PHP_COMMON_VERSION" "$KW_PHP_COMMON_ORIGIN_URL"
-    KW_PHP_INSTALL_PPA_COMMON=$KW_PHP_COMMON_VERSION
-    KW_PHP_INSTALL_SIMULATION=$(LC_ALL=C apt-get -s --no-remove --no-install-recommends install "${packages[@]}" 2>&1) || {
-      kw_log ERROR 'APT vẫn không mô phỏng được sau khi chọn php-common PPA; không cài.'
-      printf '%s\n' "$KW_PHP_INSTALL_SIMULATION"
-      return 2
-    }
+    if kw_php_common_requirement "$KW_PHP_INSTALL_SIMULATION"; then
+      required=$KW_PHP_COMMON_REQUIRED
+      common_reason="cần php-common >= $required"
+      tried_common=1
+    elif [[ $version == 7.4 ]] &&
+         grep -Eq '^ php-common[[:space:]]*:[[:space:]]*Breaks:[[:space:]]*php7\.4-common([[:space:]]|$)' <<< "$KW_PHP_INSTALL_SIMULATION"; then
+      common_reason='php-common hiện tại xung đột với php7.4-common'
+      tried_common=1
+    fi
+    if ((tried_common)); then
+      kw_php_common_ppa_version "$version" "$required" || {
+        kw_log ERROR "Không tìm được php-common tương thích từ PPA Ondřej ($common_reason); không cài."
+        printf '%s\n' "$KW_PHP_INSTALL_SIMULATION"
+        return 2
+      }
+      packages=("php-common=$KW_PHP_COMMON_VERSION" "${base_packages[@]}")
+      printf 'APT %s; thử bản PPA %s từ %s.\n' "$common_reason" "$KW_PHP_COMMON_VERSION" "$KW_PHP_COMMON_ORIGIN_URL"
+      KW_PHP_INSTALL_PPA_COMMON=$KW_PHP_COMMON_VERSION
+    fi
+    if (( ! tried_common )) || ! KW_PHP_INSTALL_SIMULATION=$(LC_ALL=C apt-get -s --no-remove --no-install-recommends install "${packages[@]}" 2>&1); then
+      if ! KW_PHP_INSTALL_SIMULATION=$(LC_ALL=C kw_php_ondrej_apt_with_deps -s --no-remove --no-install-recommends install "${packages[@]}" 2>&1); then
+        kw_log ERROR 'APT vẫn không mô phỏng được kế hoạch phụ thuộc từ kho Ondřej; không cài.'
+        printf '%s\n' "$KW_PHP_INSTALL_SIMULATION"
+        return 2
+      fi
+      if awk -v target="php${version}-" '
+        /^Inst php[0-9]+\.[0-9]+-/ && index($2, target) != 1 { found=1 }
+        END { exit !found }
+      ' <<< "$KW_PHP_INSTALL_SIMULATION"; then
+        kw_log ERROR 'Kế hoạch APT muốn thay đổi gói của phiên bản PHP khác đang có; không cài.'
+        printf '%s\n' "$KW_PHP_INSTALL_SIMULATION"
+        return 2
+      fi
+      printf 'APT cần nâng thêm thư viện phụ thuộc từ kho Ondřej cho riêng phiên cài PHP %s này.\n' "$version"
+      KW_PHP_INSTALL_ONDREJ_DEPS=1
+    fi
   fi
-  if grep -Eq '^Remv[[:space:]]' <<< "$KW_PHP_INSTALL_SIMULATION"; then
+  if grep -Eq '^(Remv|Purg)[[:space:]]' <<< "$KW_PHP_INSTALL_SIMULATION"; then
     kw_log ERROR 'Kế hoạch APT có gỡ package; không cài.'
     return 2
   fi
@@ -487,11 +522,18 @@ kw_php_install_interactive() {
     current_common=$(dpkg-query -W -f='${Version}' php-common 2>/dev/null) || current_common='chưa cài'
     printf 'LƯU Ý: sẽ đổi php-common dùng chung từ %s sang %s (PPA Ondřej); có thể ảnh hưởng mọi phiên bản PHP.\n' "$current_common" "$KW_PHP_INSTALL_PPA_COMMON"
   fi
+  if ((KW_PHP_INSTALL_ONDREJ_DEPS)); then
+    printf 'LƯU Ý: sẽ nâng các thư viện phụ thuộc trực tiếp theo danh sách Inst bên dưới từ kho Ondřej; ghim ưu tiên hệ thống vẫn giữ nguyên.\n'
+  fi
   printf 'LƯU Ý: APT có thể đổi lệnh php CLI mặc định toàn VPS; PHP-FPM của từng site vẫn độc lập.\n'
   printf 'Sau cài sẽ kiểm tra cấu hình rồi restart PHP-FPM %s để extension mới có hiệu lực; APT không tự rollback.\n' "$version"
   printf '%s\n' "$KW_PHP_INSTALL_SIMULATION" | awk '/^(Inst|Remv|Conf) / { print }'
   kw_prompt_yes_no_token "Cài PHP $version và extension trên VPS?" "INSTALL-PHP:$version" || return 0
-  DEBIAN_FRONTEND=noninteractive apt-get install -y --no-remove --no-install-recommends "${KW_PHP_INSTALL_PACKAGES[@]}" || return 1
+  if ((KW_PHP_INSTALL_ONDREJ_DEPS)); then
+    kw_php_ondrej_apt_with_deps install -y --no-remove --no-install-recommends "${KW_PHP_INSTALL_PACKAGES[@]}" || return 1
+  else
+    DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get install -y --no-remove --no-install-recommends "${KW_PHP_INSTALL_PACKAGES[@]}" || return 1
+  fi
   if ! kw_php_version_installed "$version" ||
      { [[ $version != 7.4 ]] && ! kw_php_security_ready "$version"; } ||
      ! kw_php_restart_checked "$version"; then

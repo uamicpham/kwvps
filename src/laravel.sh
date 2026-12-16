@@ -220,13 +220,25 @@ kw_laravel_apt_package() {
 }
 
 kw_laravel_apt_plan() {
-  local package=$1 candidate=$2 plan
-  plan=$(LC_ALL=C apt-get -s --no-remove --no-install-recommends install "$package=$candidate" 2>&1) || {
-    kw_log ERROR "APT không mô phỏng được gói $package; chưa thay đổi VPS."
-    printf '%s\n' "$plan" >&2
-    return 2
-  }
-  if grep -Eq '^Remv[[:space:]]' <<< "$plan"; then
+  local package=$1 candidate=$2 allow_ondrej=${3:-0} php_ver=${4:-} plan
+  KW_LARAVEL_APT_ONDREJ_DEPS=0
+  if ! plan=$(LC_ALL=C apt-get -s --no-remove --no-install-recommends install "$package=$candidate" 2>&1); then
+    if ((allow_ondrej)) && plan=$(LC_ALL=C kw_php_ondrej_apt_with_deps -s --no-remove --no-install-recommends install "$package=$candidate" 2>&1); then
+      if [[ -n $php_ver ]] && awk -v target="php${php_ver}-" '
+        /^Inst php[0-9]+\.[0-9]+-/ && index($2, target) != 1 { found=1 }
+        END { exit !found }
+      ' <<< "$plan"; then
+        kw_log ERROR 'Kế hoạch APT muốn thay đổi gói của phiên bản PHP khác đang có; không cài tự động.'
+        return 2
+      fi
+      KW_LARAVEL_APT_ONDREJ_DEPS=1
+    else
+      kw_log ERROR "APT không mô phỏng được gói $package; chưa thay đổi VPS."
+      printf '%s\n' "$plan" >&2
+      return 2
+    fi
+  fi
+  if grep -Eq '^(Remv|Purg)[[:space:]]' <<< "$plan"; then
     kw_log ERROR 'Kế hoạch APT cần gỡ gói khác; không cài tự động.'
     return 2
   fi
@@ -288,11 +300,17 @@ kw_laravel_apt_install_tool() {
     }
     printf 'Nguồn APT: %s.\n' "$origin"
   fi
-  kw_laravel_apt_plan "$package" "$candidate" || return 2
+  local allow_ondrej=0
+  [[ $tool == php-cli && ${KW_PHP_APT_ORIGIN_KIND:-} == ondrej ]] && allow_ondrej=1
+  kw_laravel_apt_plan "$package" "$candidate" "$allow_ondrej" "$php" || return 2
   printf 'Cài %s từ APT: %s=%s\n' "$label" "$package" "$candidate"
   printf '%s\n' "$KW_LARAVEL_APT_PLAN" | awk '/^(Inst|Remv|Conf) / { print }'
   kw_prompt_yes_no_token "Cài $label trên VPS?" "LARAVEL-TOOL:$tool" || return 0
-  DEBIAN_FRONTEND=noninteractive apt-get install -y --no-remove --no-install-recommends "$package=$candidate" || return 1
+  if ((${KW_LARAVEL_APT_ONDREJ_DEPS:-0})); then
+    kw_php_ondrej_apt_with_deps install -y --no-remove --no-install-recommends "$package=$candidate" || return 1
+  else
+    DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get install -y --no-remove --no-install-recommends "$package=$candidate" || return 1
+  fi
   kw_laravel_tool_ready "$tool" "$php" || {
     kw_log ERROR "APT đã chạy nhưng $label vẫn chưa sẵn sàng; kiểm tra package thủ công."
     return 1
