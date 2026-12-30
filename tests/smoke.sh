@@ -545,8 +545,20 @@ reject kw_swap_size_valid 127
 reject kw_swap_size_valid 8193
 reject kw_swap_size_valid '256;id'
 reject kw_swap_change add 256 wrong
-output=$(kw_nginx_render_baseline)
+output=$(kw_nginx_render_baseline <(printf 'http {\n  # server_tokens off;\n}\n') /does-not-exist)
 assert test "${output#*'server_tokens off;'}" != "$output"
+assert test "${output#*'client_max_body_size 32m;'}" != "$output"
+nginx_2604_baseline_fixture() (
+  local tmp
+  tmp=$(mktemp -d)
+  trap 'rm -rf -- "$tmp"' EXIT
+  printf 'events {}\nhttp {\n  server_tokens off;\n}\n' > "$tmp/nginx.conf"
+  mkdir -p "$tmp/conf.d"
+  local out
+  out=$(kw_nginx_render_baseline "$tmp/nginx.conf" "$tmp/conf.d") || return 1
+  [[ $out != *$'\nserver_tokens '* && $out == *'client_max_body_size 32m;'* ]]
+)
+assert nginx_2604_baseline_fixture
 reject kw_nginx_restore example.com wrong.example.com
 reject kw_site_permissions example.com wrong.example.com
 reject kw_nginx_baseline wrong

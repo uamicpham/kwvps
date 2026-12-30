@@ -2,11 +2,66 @@
 # Nginx changes are limited to KwVPS-owned files and tested before restart.
 readonly KW_NGINX_BASELINE=/etc/nginx/conf.d/kwvps-baseline.conf
 
+kw_nginx_file_http_has_directive() {
+  local directive=$1 file=$2 init_depth=$3
+  [[ -f $file && -r $file ]] || return 1
+  awk -v target="$directive" -v depth="$init_depth" -v http_depth="$init_depth" '
+    {
+      if (match($0, /(^|[[:space:];{}])#/)) {
+        pos = RSTART + (substr($0, RSTART, 1) == "#" ? 0 : 1)
+        $0 = substr($0, 1, pos - 1)
+      }
+      gsub(/[{};]/, " & ")
+      for (i = 1; i <= NF; i++) {
+        t = $i
+        if (t == "{") {
+          if (depth == 0 && first == "http") http_depth = 1
+          depth++
+          first = ""
+        } else if (t == "}") {
+          if (depth > 0) depth--
+          if (depth < http_depth) http_depth = 0
+          first = ""
+        } else if (t == ";") {
+          if (http_depth == 1 && depth == 1 && first == target) { found = 1; exit 0 }
+          first = ""
+        } else if (first == "") {
+          first = t
+        }
+      }
+    }
+    END { exit !found }
+  ' "$file"
+}
+
+kw_nginx_http_has_directive() {
+  local directive=$1 main_conf=$2 conf_dir=$3 file
+  if kw_nginx_file_http_has_directive "$directive" "$main_conf" 0; then
+    return 0
+  fi
+  if [[ -d $conf_dir ]]; then
+    for file in "$conf_dir"/*.conf; do
+      [[ -f $file && $file != "$KW_NGINX_BASELINE" && ${file##*/} != kwvps-baseline.conf ]] || continue
+      kw_nginx_file_http_has_directive "$directive" "$file" 1 && return 0
+    done
+  fi
+  return 1
+}
+
+# shellcheck disable=SC2120 # Optional config paths for tests.
 kw_nginx_render_baseline() {
-  printf '%s\n' \
-    '# Managed by KwVPS. Global HTTP baseline.' \
-    'server_tokens off;' \
-    'client_max_body_size 32m;'
+  local main_conf=${1:-/etc/nginx/nginx.conf} conf_dir=${2:-/etc/nginx/conf.d}
+  printf '# Managed by KwVPS. Global HTTP baseline.\n'
+  if kw_nginx_http_has_directive server_tokens "$main_conf" "$conf_dir"; then
+    printf '# server_tokens: already configured in Nginx HTTP context.\n'
+  else
+    printf 'server_tokens off;\n'
+  fi
+  if kw_nginx_http_has_directive client_max_body_size "$main_conf" "$conf_dir"; then
+    printf '# client_max_body_size: already configured in Nginx HTTP context.\n'
+  else
+    printf 'client_max_body_size 32m;\n'
+  fi
 }
 
 kw_nginx_ready() {
@@ -109,22 +164,23 @@ kw_nginx_restore_interactive() {
 
 kw_nginx_baseline_plan() {
   printf 'Baseline Nginx toàn cục tại %s:\n' "$KW_NGINX_BASELINE"
-  kw_nginx_render_baseline
+  kw_nginx_render_baseline ''
   printf 'Có thể ảnh hưởng tất cả site trên Nginx. Kiểm tra cú pháp, restart và rollback nếu lỗi.\n'
 }
 
 kw_nginx_baseline_locked() (
-  local temp='' backup='' committed=0 swapped=0 had_file=0
+  local temp='' backup='' committed=0 swapped=0 had_file=0 expected
   kw_nginx_ready || return 2
   nginx -t >/dev/null 2>&1 || { kw_log ERROR 'Nginx hiện đã lỗi; chưa thể áp baseline.'; return 2; }
   [[ -d /etc/nginx/conf.d && ! -L /etc/nginx/conf.d ]] || return 2
+  expected=$(kw_nginx_render_baseline '') || return 1
   if [[ -e $KW_NGINX_BASELINE || -L $KW_NGINX_BASELINE ]]; then
     [[ -f $KW_NGINX_BASELINE && ! -L $KW_NGINX_BASELINE && \
        $(stat -c %u "$KW_NGINX_BASELINE") == 0 ]] || return 2
     grep -Fxq '# Managed by KwVPS. Global HTTP baseline.' "$KW_NGINX_BASELINE" || return 2
     # shellcheck disable=SC2034 # Read by the EXIT rollback trap.
     had_file=1
-    if [[ $(< "$KW_NGINX_BASELINE") == "$(kw_nginx_render_baseline)" ]]; then
+    if [[ $(< "$KW_NGINX_BASELINE") == "$expected" ]]; then
       printf 'Baseline đã đúng mẫu; không thay đổi.\n'; return 0
     fi
     kw_nginx_backup_file "$KW_NGINX_BASELINE" baseline || return 1
@@ -132,7 +188,7 @@ kw_nginx_baseline_locked() (
   fi
   temp=$(mktemp /etc/nginx/conf.d/.kwvps-baseline.XXXXXXXX) || return 1
   trap 'if ((swapped == 1 && committed == 0)); then if ((had_file)); then cp -p -- "$backup" "$KW_NGINX_BASELINE"; else rm -f -- "$KW_NGINX_BASELINE"; fi; kw_nginx_test_restart || kw_log ERROR "Rollback baseline Nginx cần kiểm tra thủ công: $backup"; fi; [[ -z $temp ]] || rm -f -- "$temp"' EXIT
-  kw_nginx_render_baseline > "$temp" || return 1
+  printf '%s\n' "$expected" > "$temp" || return 1
   chmod 0644 -- "$temp" || return 1
   mv -T -- "$temp" "$KW_NGINX_BASELINE" || return 1
   temp=''

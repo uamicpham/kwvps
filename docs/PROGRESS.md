@@ -1,5 +1,11 @@
 # Tiến độ KwVPS
 
+## 0.50.26 — 29/12/2026
+
+- **Sửa lỗi trùng chỉ thị `server_tokens` khi áp Baseline Nginx toàn cục trên Ubuntu 26.04 LTS:**
+  - Trên Ubuntu 26.04 LTS, gói `nginx` mặc định đã bật sẵn `server_tokens off;` trong khối `http {}` của `/etc/nginx/nginx.conf`, khiến `/etc/nginx/conf.d/kwvps-baseline.conf` bị Nginx báo lỗi `[emerg] "server_tokens" directive is duplicate`.
+  - Bổ sung `kw_nginx_file_http_has_directive` và `kw_nginx_http_has_directive` trong `src/nginx.sh` để phân tích đúng ngữ cảnh khối `http {}` của `/etc/nginx/nginx.conf` và `/etc/nginx/conf.d/*.conf` (không nhầm với comment `#` hoặc khối con `server {}`), tự động lược bỏ `server_tokens` hoặc `client_max_body_size` nếu đã được khai báo ở cấp `http`.
+
 ## 0.50.25 — 16/12/2026
 
 - **Giải quyết xung đột phụ thuộc APT (`libpcre2-8-0`, `php-common`...) khi cài PHP bổ sung từ kho Ondřej trên Ubuntu 26.04/24.04:**

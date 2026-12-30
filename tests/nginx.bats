@@ -6,12 +6,34 @@ setup() {
   source src/nginx.sh
 }
 
-@test "baseline is a fixed Nginx HTTP context snippet" {
-  run kw_nginx_render_baseline
+@test "baseline is a fixed Nginx HTTP context snippet and avoids duplicate HTTP directives" {
+  conf_24="$BATS_TEST_TMPDIR/nginx-2404.conf"
+  conf_26="$BATS_TEST_TMPDIR/nginx-2604.conf"
+  conf_d="$BATS_TEST_TMPDIR/conf.d"
+  mkdir -p "$conf_d"
+  printf '%s\n' 'events { worker_connections 768; }' \
+    'http {' '  sendfile on;' '  # server_tokens off;' '  server { server_tokens on; }' '}' > "$conf_24"
+  run kw_nginx_render_baseline "$conf_24" "$conf_d"
   [ "$status" -eq 0 ]
   [[ "$output" == *'server_tokens off;'* ]]
   [[ "$output" == *'client_max_body_size 32m;'* ]]
   [[ "$output" != *'include'* ]]
+
+  printf '%s\n' 'events { worker_connections 768; }' \
+    'http {' '  sendfile on;' '  server_tokens off;# enabled by distro default' '}' > "$conf_26"
+  run kw_nginx_render_baseline "$conf_26" "$conf_d"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *$'\nserver_tokens '* ]]
+  [[ "$output" == *'# server_tokens: already configured'* ]]
+  [[ "$output" == *'client_max_body_size 32m;'* ]]
+
+  printf 'client_max_body_size 64m;\n' > "$conf_d/upload.conf"
+  printf 'server_tokens off;\nclient_max_body_size 32m;\n' > "$conf_d/kwvps-baseline.conf"
+  run kw_nginx_render_baseline "$conf_24" "$conf_d"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'server_tokens off;'* ]]
+  [[ "$output" != *$'\nclient_max_body_size '* ]]
+  [[ "$output" == *'# client_max_body_size: already configured'* ]]
 }
 
 @test "Nginx changes require exact confirmation before filesystem access" {
